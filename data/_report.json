@@ -1,0 +1,809 @@
+{
+ "trains_total": 3165,
+ "per_region": {
+  "JAWA": 2631,
+  "SUMBAGUT": 158,
+  "SUMBAR": 58,
+  "SUMBAGSEL": 318
+ },
+ "per_category": {
+  "jarak_jauh": 347,
+  "lokal": 307,
+  "bandara": 96,
+  "commuter": 1342,
+  "barang": 410,
+  "dinas": 663
+ },
+ "facultative": 284,
+ "stations_total": 693,
+ "stations_in_master": 602,
+ "stations_in_schedules": 550,
+ "schedule_codes_not_in_master": [
+  "AKN",
+  "BDW",
+  "BGM",
+  "BIB",
+  "BOP",
+  "BSG",
+  "BTI",
+  "BUU",
+  "CEP",
+  "CGB",
+  "CKM",
+  "CLH",
+  "CMS",
+  "CO",
+  "CPH",
+  "CRA",
+  "CS",
+  "CSA",
+  "DMR",
+  "DNB",
+  "DPL",
+  "GBA",
+  "GDR",
+  "GLB",
+  "GM",
+  "GNM",
+  "GR",
+  "HJP",
+  "IDO",
+  "IMA",
+  "JIS",
+  "JTK",
+  "KAG",
+  "KAJ",
+  "KAS",
+  "KE",
+  "KED",
+  "KMR",
+  "KOP",
+  "KRI",
+  "KRL",
+  "KSB",
+  "KTM",
+  "LAR",
+  "LBU",
+  "LEB",
+  "MLI",
+  "MRL",
+  "MRP",
+  "MSG",
+  "MSL",
+  "MTR",
+  "NRU",
+  "PBD",
+  "PBRX5",
+  "PBRX6",
+  "PDRG",
+  "PNG",
+  "PNM",
+  "POSIDR",
+  "PRU",
+  "PSJ",
+  "PTA",
+  "PUB",
+  "PYK",
+  "RAPB",
+  "RGS",
+  "RJS",
+  "SBT",
+  "SCT",
+  "SD",
+  "SDN",
+  "SIG",
+  "SKN",
+  "SKP",
+  "SLS",
+  "SNA",
+  "SUA",
+  "SUDB",
+  "TAS",
+  "TI",
+  "TIS",
+  "TMB",
+  "TPP",
+  "TPU",
+  "UI",
+  "UJM",
+  "UP",
+  "WDU",
+  "WNR",
+  "YIA"
+ ],
+ "master_not_in_schedules": 143,
+ "code_name_collisions": [],
+ "duplicate_train_ids": [],
+ "day_offset_mismatch": [],
+ "n_day_mismatch": 0,
+ "flags": {
+  "jam_tidak_tercantum": 34
+ },
+ "kinds": {
+  "start": 3165,
+  "stop": 14748,
+  "end": 3165,
+  "stop_unscheduled": 9868,
+  "pass": 5085,
+  "unknown": 2
+ },
+ "trains_without_stops": [],
+ "schedule_rows": 36033,
+ "rescued_by_name": [
+  [
+   "BJI",
+   "BJS",
+   "Banjarsari"
+  ],
+  [
+   "IDA",
+   "IDG",
+   "Indarung"
+  ],
+  [
+   "KNP",
+   "KRP",
+   "Karangpucung"
+  ],
+  [
+   "LR",
+   "LRA",
+   "Larangan"
+  ],
+  [
+   "RU",
+   "RWB",
+   "Rawabuntu"
+  ],
+  [
+   "SBE",
+   "BET",
+   "Benteng"
+  ],
+  [
+   "TDM",
+   "TDA",
+   "Tarandam"
+  ],
+  [
+   "TGI",
+   "TGIN",
+   "Tegineneng"
+  ],
+  [
+   "TKE",
+   "TMC",
+   "Teluk Mengkudu"
+  ],
+  [
+   "TOJB",
+   "TOB",
+   "Tonjongbaru"
+  ],
+  [
+   "WG",
+   "WLG",
+   "Wlingi"
+  ]
+ ],
+ "code_conflicts": [
+  [
+   "BIB",
+   "Blimbing Pendopo",
+   [
+    "Blimbing"
+   ]
+  ],
+  [
+   "CB",
+   "Cibatu",
+   [
+    "Cibadak"
+   ]
+  ],
+  [
+   "CIT",
+   "Cibitung",
+   [
+    "Cikarang"
+   ]
+  ],
+  [
+   "CP",
+   "Cilacap",
+   [
+    "Cipeundeuy"
+   ]
+  ],
+  [
+   "CPY",
+   "Cipeuyeum",
+   [
+    "Cipatat"
+   ]
+  ],
+  [
+   "GRG",
+   "Grogol",
+   [
+    "Garongkong"
+   ]
+  ],
+  [
+   "JIS",
+   "Jakarta International Stadium",
+   [
+    "Jetis"
+   ]
+  ],
+  [
+   "KAC",
+   "Kiaracondong",
+   [
+    "Kayu Tanam"
+   ]
+  ],
+  [
+   "KDO",
+   "Kadipiro",
+   [
+    "Kradenan"
+   ]
+  ],
+  [
+   "KED",
+   "Karangenda",
+   [
+    "Kedungjati"
+   ]
+  ],
+  [
+   "KLT",
+   "Kalisat",
+   [
+    "Kalibaru"
+   ]
+  ],
+  [
+   "KRN",
+   "Krian",
+   [
+    "Krenceng"
+   ]
+  ],
+  [
+   "KTG",
+   "Ketapang",
+   [
+    "Kutablang"
+   ]
+  ],
+  [
+   "KTP",
+   "Ketapang",
+   [
+    "Kotabumi"
+   ]
+  ],
+  [
+   "LBU",
+   "Labuan",
+   [
+    "Lubuk Alung"
+   ]
+  ],
+  [
+   "PGB",
+   "Pegadenbaru",
+   [
+    "Pagadenbaru"
+   ]
+  ],
+  [
+   "PLB",
+   "Plabuan",
+   [
+    "Pulau Aie"
+   ]
+  ],
+  [
+   "SB",
+   "Surabayakota",
+   [
+    "Surabaya Kota (Semut)"
+   ]
+  ],
+  [
+   "SMB",
+   "Sembung",
+   [
+    "Bandara SMB II"
+   ]
+  ],
+  [
+   "SMO",
+   "Adi Soemarmo",
+   [
+    "Bandara Adi Soemarmo"
+   ]
+  ],
+  [
+   "SMT",
+   "Semarang Tawang",
+   [
+    "Semarang Tawang Bank Jateng"
+   ]
+  ],
+  [
+   "TG",
+   "Tegal",
+   [
+    "Tanggul"
+   ]
+  ],
+  [
+   "TGG",
+   "Tanggung",
+   [
+    "Tanjung"
+   ]
+  ],
+  [
+   "TGL",
+   "Tanggul",
+   [
+    "Tegalluar Summarecon"
+   ]
+  ],
+  [
+   "TNT",
+   "Tanjungbarat",
+   [
+    "Tuntang"
+   ]
+  ],
+  [
+   "TPK",
+   "Tanjungpriuk",
+   [
+    "Tanjung Priok"
+   ]
+  ],
+  [
+   "UI",
+   "Univ. Indonesia",
+   [
+    "Universitas Indonesia"
+   ]
+  ],
+  [
+   "UP",
+   "Univ. Pancasila",
+   [
+    "Universitas Pancasila"
+   ]
+  ],
+  [
+   "YIA",
+   "Yogyakarta International Airport",
+   [
+    "Bandara Internasional Yogyakarta",
+    "Bandara Internasional Yogyakarta (YIA)"
+   ]
+  ],
+  [
+   "YK",
+   "Yogyakarta",
+   [
+    "Yogyakarta (Tugu)"
+   ]
+  ]
+ ],
+ "area_conflicts": [
+  [
+   "GD",
+   "Gundih",
+   "DAOP4",
+   "DAOP6"
+  ],
+  [
+   "LBG",
+   null,
+   "KCIC/SULAWESI",
+   "DAOP5"
+  ],
+  [
+   "MRS",
+   null,
+   "KCIC/SULAWESI",
+   "SULSEL"
+  ],
+  [
+   "PKJ",
+   null,
+   "KCIC/SULAWESI",
+   "SULSEL"
+  ],
+  [
+   "WLG",
+   null,
+   "DAOP8",
+   "DAOP7"
+  ]
+ ],
+ "by_source": {
+  "daftar_2": 428,
+  "null": 92,
+  "daftar_1": 30
+ },
+ "still_unmapped": [
+  [
+   "AKN",
+   "Aek Nabara"
+  ],
+  [
+   "BDW",
+   "Bangoduwa"
+  ],
+  [
+   "BGM",
+   "Bunga Mas"
+  ],
+  [
+   "BIB",
+   "Blimbing Pendopo"
+  ],
+  [
+   "BOP",
+   "Bogor Paledang"
+  ],
+  [
+   "BSG",
+   "Besitang"
+  ],
+  [
+   "BTI",
+   "Branti"
+  ],
+  [
+   "BUU",
+   "Bunut"
+  ],
+  [
+   "CEP",
+   "Cempaka"
+  ],
+  [
+   "CGB",
+   "Cigombong"
+  ],
+  [
+   "CKM",
+   "Cikaum"
+  ],
+  [
+   "CLH",
+   "Cilegeh"
+  ],
+  [
+   "CMS",
+   "Candimas"
+  ],
+  [
+   "CO",
+   "Comal"
+  ],
+  [
+   "CPH",
+   "Cimparuh"
+  ],
+  [
+   "CRA",
+   "Cipunegara"
+  ],
+  [
+   "CS",
+   "Ciomas"
+  ],
+  [
+   "CSA",
+   "Cisaat"
+  ],
+  [
+   "DMR",
+   "Dolok Merangir"
+  ],
+  [
+   "DNB",
+   "Danau Bale"
+  ],
+  [
+   "DPL",
+   "Doplang"
+  ],
+  [
+   "GBA",
+   "Gebang"
+  ],
+  [
+   "GD",
+   "Gundih"
+  ],
+  [
+   "GDR",
+   "Gedung Ratu"
+  ],
+  [
+   "GLB",
+   "Glumbang"
+  ],
+  [
+   "GM",
+   "Gumilir"
+  ],
+  [
+   "GNM",
+   "Gunung Megang"
+  ],
+  [
+   "GR",
+   "Garuntang"
+  ],
+  [
+   "HJP",
+   "Haji Pemanggilan"
+  ],
+  [
+   "IDO",
+   "Indro"
+  ],
+  [
+   "IMA",
+   "Pauhlima"
+  ],
+  [
+   "JIS",
+   "Jakarta International Stadium"
+  ],
+  [
+   "JTK",
+   "Jatake"
+  ],
+  [
+   "KAG",
+   "Kalibalangan"
+  ],
+  [
+   "KAJ",
+   "Kampung Juar"
+  ],
+  [
+   "KAS",
+   "Kramasan"
+  ],
+  [
+   "KE",
+   "Karangtengah"
+  ],
+  [
+   "KED",
+   "Karangenda"
+  ],
+  [
+   "KMR",
+   "Kemiri"
+  ],
+  [
+   "KOP",
+   "Kota Padang"
+  ],
+  [
+   "KRI",
+   "Kranji"
+  ],
+  [
+   "KRL",
+   "Karangtalun"
+  ],
+  [
+   "KSB",
+   "Kesamben"
+  ],
+  [
+   "KTM",
+   "Kertasemaya"
+  ],
+  [
+   "LAR",
+   "Labuan Ratu"
+  ],
+  [
+   "LBU",
+   "Labuan"
+  ],
+  [
+   "LEB",
+   "Lembak"
+  ],
+  [
+   "MLI",
+   "Muaralawai"
+  ],
+  [
+   "MRL",
+   "Muara Gula"
+  ],
+  [
+   "MRP",
+   "Merapi"
+  ],
+  [
+   "MSG",
+   "Maseng"
+  ],
+  [
+   "MSL",
+   "Muara Saling"
+  ],
+  [
+   "MTR",
+   "Matraman"
+  ],
+  [
+   "NRU",
+   "Niru"
+  ],
+  [
+   "PBD",
+   "Pangkalan Brandan"
+  ],
+  [
+   "PBRX5",
+   "Prabumulih Baru X5"
+  ],
+  [
+   "PBRX6",
+   "Prabumulih Baru X6"
+  ],
+  [
+   "PDRG",
+   "Pondokrajeg"
+  ],
+  [
+   "PNG",
+   "Penanggiran"
+  ],
+  [
+   "PNM",
+   "Penimur"
+  ],
+  [
+   "POSIDR",
+   "Pos Indralaya"
+  ],
+  [
+   "PRU",
+   "Pasar Usang"
+  ],
+  [
+   "PSJ",
+   "Pasirjengkol"
+  ],
+  [
+   "PTA",
+   "Petarukan"
+  ],
+  [
+   "PUB",
+   "Pulu Brayan"
+  ],
+  [
+   "PYK",
+   "Payakabung"
+  ],
+  [
+   "RAPB",
+   "Rantauprapat Baru"
+  ],
+  [
+   "RGS",
+   "Rengas"
+  ],
+  [
+   "RJS",
+   "Rejosari"
+  ],
+  [
+   "SBT",
+   "Stabat"
+  ],
+  [
+   "SCT",
+   "Sukacinta"
+  ],
+  [
+   "SD",
+   "Surodadi"
+  ],
+  [
+   "SDN",
+   "Serdang"
+  ],
+  [
+   "SIG",
+   "Simpang"
+  ],
+  [
+   "SKN",
+   "Sukamenanti"
+  ],
+  [
+   "SKP",
+   "Sikampuh"
+  ],
+  [
+   "SLS",
+   "Sulusuban"
+  ],
+  [
+   "SNA",
+   "Saung Naga"
+  ],
+  [
+   "SUA",
+   "Sukaraja"
+  ],
+  [
+   "SUDB",
+   "Sudirmanbaru"
+  ],
+  [
+   "TAS",
+   "Tanjung Selamat"
+  ],
+  [
+   "TI",
+   "Tebingtinggi"
+  ],
+  [
+   "TIS",
+   "Terisi"
+  ],
+  [
+   "TMB",
+   "Tanjungenim Baru"
+  ],
+  [
+   "TPP",
+   "Titi Papan"
+  ],
+  [
+   "TPU",
+   "Tanjung Pura"
+  ],
+  [
+   "UI",
+   "Univ. Indonesia"
+  ],
+  [
+   "UJM",
+   "Ujan Mas"
+  ],
+  [
+   "UP",
+   "Univ. Pancasila"
+  ],
+  [
+   "WDU",
+   "Wadu"
+  ],
+  [
+   "WNR",
+   "Wanaraja"
+  ],
+  [
+   "YIA",
+   "Yogyakarta International Airport"
+  ]
+ ]
+}

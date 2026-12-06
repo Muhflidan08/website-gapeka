@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPEKA 2026 — Informasi Jadwal Kereta Api Indonesia</title>
+<meta name="description" content="Jadwal lengkap kereta api Indonesia berdasarkan Grafik Perjalanan Kereta Api (GAPEKA) 2026: jarak jauh, commuter line, lokal, bandara, barang, dan dinas.">
+<meta property="og:title" content="GAPEKA 2026 — Informasi Jadwal Kereta Api">
+<meta property="og:description" content="Cari KA, stasiun, dan jadwal per stasiun berdasarkan GAPEKA 2026.">
+<meta name="theme-color" content="#0b2a5b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9A%86%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/theme-init.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Lewati ke konten</a>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#/" aria-label="GAPEKA 2026 — Beranda"><span class="brand-ic" aria-hidden="true">🚆</span><span>GAPEKA <b>2026</b></span></a>
+    <button class="burger" id="burger" aria-label="Buka menu" aria-expanded="false" aria-controls="menu">☰</button>
+    <nav id="menu" class="menu" aria-label="Navigasi utama">
+      <a href="#/" data-nav="home">Beranda</a>
+      <a href="#/jadwal" data-nav="jadwal">Jadwal Kereta Api</a>
+      <a href="#/stasiun" data-nav="stasiun">Daftar Stasiun</a>
+      <a href="#/komunitas" data-nav="komunitas">Komunitas</a>
+      <a href="#/favorit" data-nav="favorit">Favorit</a>
+    </nav>
+    <div class="nav-tools">
+      <div class="qs" role="search">
+        <input id="qs" type="search" placeholder="Cari KA atau stasiun…" autocomplete="off" aria-label="Pencarian cepat" aria-controls="qs-list" aria-expanded="false">
+        <div id="qs-list" class="qs-list" role="listbox" hidden></div>
+      </div>
+      <a id="bell" class="icon-btn bell" href="#/notifikasi" aria-label="Notifikasi" title="Notifikasi" hidden>🔔<span id="bell-n" class="bell-n" hidden></span></a>
+      <div id="user-slot" class="user-slot"></div>
+      <button class="icon-btn" id="theme" aria-label="Ganti mode terang/gelap" title="Mode terang/gelap">◐</button>
+    </div>
+  </div>
+</header>
+<main id="main" tabindex="-1"></main>
+<footer class="foot">
+  <div class="wrap">
+    <p>Data: GAPEKA 2026 — KP-DJKA 116, 117, 118, dan 119 Tahun 2026 (ditetapkan 30 Oktober 2026, berlaku 1 Desember 2026).</p>
+    <p>Situs ini bukan layanan resmi PT KAI/Kemenhub. Periksa kembali ke kanal resmi sebelum bepergian.</p>
+  </div>
+</footer>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
