@@ -1,6 +1,7 @@
 import { api, clearApiCache } from './api.js';
 import { getVersion, setVersion, getVersionMeta, loadVersions } from './version.js';
 import { h, clear, debounce, setTitle, trainHref, stationHref, history_, toast } from './ui.js';
+import { icon, hydrateIcons, setIcon } from './icons.js';
 import home from './views/home.js';
 import schedule from './views/schedule.js';
 import train from './views/train.js';
@@ -35,6 +36,7 @@ async function render() {
   document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('on', hit && a.dataset.nav === hit[1]));
   document.getElementById('menu').classList.remove('open');
   document.getElementById('burger').setAttribute('aria-expanded', 'false');
+  setMenuIcon(false);
   clear(main);
   if (!hit) { setTitle('Halaman tidak ditemukan'); main.append(h('div', { class: 'wrap section' }, h('div', { class: 'empty' }, h('h1', { text: '404' }), h('p', { text: 'Halaman tidak ditemukan.' }), h('a', { class: 'btn', href: '#/' }, 'Ke Beranda')))); return; }
   const [m, , fn] = hit;
@@ -45,12 +47,20 @@ const ready = Promise.all([refresh(), loadVersions(api).catch(() => null)]);
 addEventListener('hashchange', render);
 ready.then(() => { initVersionSelect(); render(); });
 
+// Replace any static [data-icon] markers in index.html with vector icons.
+hydrateIcons();
+
 // user menu (login link or dropdown)
 const slot = document.getElementById('user-slot');
 function drawUser() {
   clear(slot);
-  if (!state.user) { slot.append(h('a', { class: 'login-link', href: '#/masuk?next=' + encodeURIComponent((location.hash.slice(1) || '/').split('?')[0]) }, 'Masuk')); return; }
-  const d = h('details', {}, h('summary', { 'aria-label': 'Menu pengguna' }, '👤 ' + state.user.display_name),
+  if (!state.user) {
+    slot.append(h('a', { class: 'login-link', href: '#/masuk?next=' + encodeURIComponent((location.hash.slice(1) || '/').split('?')[0]) },
+      icon('user', { size: 16 }), h('span', {}, 'Masuk')));
+    return;
+  }
+  const summary = h('summary', { 'aria-label': 'Menu pengguna' }, icon('user', { size: 16 }), h('span', { class: 'user-name' }, state.user.display_name));
+  const d = h('details', {}, summary,
     h('div', { class: 'user-menu' }, h('a', { href: '#/u/' + encodeURIComponent(state.user.username) }, 'Profil saya'), h('a', { href: '#/akun' }, 'Pengaturan akun'), h('a', { href: '#/favorit' }, 'Favorit'), isAdmin() ? h('a', { href: '#/admin' }, 'Dashboard admin') : null,
       h('button', { type: 'button', onclick: async () => { await logout(); location.hash = '#/'; } }, 'Keluar')));
   d.addEventListener('click', (e) => { if (e.target.closest('a')) d.open = false; });
@@ -72,7 +82,11 @@ document.addEventListener('click', (e) => { const d = slot.querySelector('detail
 
 // theme + menu
 const themeBtn = document.getElementById('theme');
-const themeIcon = () => { const dark = document.documentElement.dataset.theme === 'dark'; themeBtn.textContent = dark ? '☀' : '☾'; themeBtn.setAttribute('aria-label', dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'); };
+const themeIcon = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  setIcon(themeBtn, dark ? 'sun' : 'moon', { size: 19 });
+  themeBtn.setAttribute('aria-label', dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap');
+};
 themeIcon();
 themeBtn.addEventListener('click', () => {
   const nxt = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -80,31 +94,44 @@ themeBtn.addEventListener('click', () => {
   try { localStorage.setItem('theme', nxt); } catch { /* ignore */ }
   themeIcon();
 });
-document.getElementById('burger').addEventListener('click', (e) => {
-  const o = document.getElementById('menu').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(o));
+const burgerEl = document.getElementById('burger');
+const setMenuIcon = (open) => { setIcon(burgerEl, open ? 'close' : 'menu', { size: 20 }); burgerEl.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu'); };
+setMenuIcon(false);
+burgerEl.addEventListener('click', (e) => {
+  const o = document.getElementById('menu').classList.toggle('open');
+  e.currentTarget.setAttribute('aria-expanded', String(o));
+  setMenuIcon(o);
 });
 // keyboard: Escape closes the mobile menu and returns focus to the toggle
-const burger = document.getElementById('burger');
+const burger = burgerEl;
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !document.getElementById('menu').classList.contains('open')) return;
   document.getElementById('menu').classList.remove('open');
   burger.setAttribute('aria-expanded', 'false');
+  setMenuIcon(false);
   burger.focus();
 });
 
 // version selector (read-only; default active version)
 const verSel = document.getElementById('ver-sel');
+const footVer = document.getElementById('foot-ver');
 function initVersionSelect() {
-  if (!verSel) return;
   const meta = getVersionMeta();
-  clear(verSel);
-  meta.items.forEach((v) => verSel.append(h('option', { value: v.id, selected: v.id === getVersion() }, v.name || ('GAPEKA ' + v.id))));
-  if (!meta.items.length) verSel.append(h('option', { value: '2026', selected: true }, 'GAPEKA 2026'));
+  if (verSel) {
+    clear(verSel);
+    meta.items.forEach((v) => verSel.append(h('option', { value: v.id, selected: v.id === getVersion() }, v.name || ('GAPEKA ' + v.id))));
+    if (!meta.items.length) verSel.append(h('option', { value: '2026', selected: true }, 'GAPEKA 2026'));
+  }
+  if (footVer) {
+    const cur = (meta.items || []).find((v) => v.id === getVersion());
+    footVer.textContent = (cur && cur.name ? cur.name : 'GAPEKA ' + getVersion()) + ' · aktif';
+  }
 }
 if (verSel) verSel.addEventListener('change', () => {
   setVersion(verSel.value);
   clearApiCache();
   close();
+  initVersionSelect();
   render();
 });
 

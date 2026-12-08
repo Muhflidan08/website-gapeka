@@ -19,10 +19,10 @@
 <header class="nav">
   <div class="nav-in">
     <a class="brand" href="#/" aria-label="GAPEKA 2026 - Beranda">
-      <span class="brand-ic" aria-hidden="true">🚆</span>
+      <span class="brand-ic" aria-hidden="true" data-icon="train" data-size="22"></span>
       <span class="brand-txt"><span class="brand-top">GAPEKA <b>2026</b></span><span class="brand-sub">Jadwal Kereta Api Indonesia</span></span>
     </a>
-    <button class="burger" id="burger" aria-label="Buka menu" aria-expanded="false" aria-controls="menu">☰</button>
+    <button class="burger" id="burger" aria-label="Buka menu" aria-expanded="false" aria-controls="menu"><span data-icon="menu" data-size="20"></span></button>
     <nav id="menu" class="menu" aria-label="Navigasi utama">
       <a href="#/" data-nav="home">Beranda</a>
       <a href="#/jadwal" data-nav="jadwal">Jadwal</a>
@@ -34,6 +34,7 @@
     </nav>
     <div class="nav-tools">
       <div class="qs" role="search">
+        <span class="qs-ic" aria-hidden="true" data-icon="search" data-size="17"></span>
         <input id="qs" type="search" placeholder="Cari KA atau stasiun..." autocomplete="off" aria-label="Pencarian cepat" aria-controls="qs-list" aria-expanded="false">
         <div id="qs-list" class="qs-list" role="listbox" hidden></div>
       </div>
@@ -43,19 +44,41 @@
           <option value="2026">GAPEKA 2026</option>
         </select>
       </label>
-      <a id="bell" class="icon-btn bell" href="#/notifikasi" aria-label="Notifikasi" title="Notifikasi" hidden>🔔<span id="bell-n" class="bell-n" hidden></span></a>
+      <a id="bell" class="icon-btn bell" href="#/notifikasi" aria-label="Notifikasi" title="Notifikasi" hidden><span data-icon="bell" data-size="19"></span><span id="bell-n" class="bell-n" hidden></span></a>
       <div id="user-slot" class="user-slot"></div>
     </div>
-    <button class="icon-btn nav-theme" id="theme" aria-label="Ganti mode terang/gelap" title="Mode terang/gelap">◐</button>
+    <button class="icon-btn nav-theme" id="theme" aria-label="Ganti mode terang/gelap" title="Mode terang/gelap"><span data-icon="moon" data-size="19"></span></button>
   </div>
 </header>
 <main id="main" tabindex="-1"></main>
 <footer class="foot">
-  <div class="wrap">
-    <p><strong>GAPEKA 2026</strong> — Jadwal Kereta Api Indonesia</p>
-    <p>Data: GAPEKA 2026 - KP-DJKA 116, 117, 118, dan 119 Tahun 2026 (ditetapkan 30 Oktober 2026, berlaku 1 Desember 2026).</p>
-    <p>Situs ini bukan layanan resmi PT KAI/Kemenhub. Periksa kembali ke kanal resmi sebelum bepergian.</p>
-    <p><a href="#/tentang">Tentang</a> · <a href="#/panduan">Panduan</a> · <a href="#/jadwal">Jadwal</a> · <a href="#/stasiun">Stasiun</a></p>
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="foot-logo" href="#/" aria-label="GAPEKA 2026 - Beranda">
+        <span class="foot-logo-ic" aria-hidden="true" data-icon="train" data-size="20"></span>
+        <span>GAPEKA <b>2026</b></span>
+      </a>
+      <p class="foot-title">GAPEKA 2026 — Jadwal Kereta Api Indonesia</p>
+      <p class="foot-desc">Platform pencarian jadwal kereta api Indonesia berdasarkan GAPEKA 2026: jarak jauh, commuter line, lokal, bandara, barang, dan dinas.</p>
+      <p class="foot-note">Situs ini bukan layanan resmi PT KAI/Kemenhub. Periksa kembali ke kanal resmi sebelum bepergian.</p>
+    </div>
+    <nav class="foot-col" aria-label="Navigasi footer">
+      <h3>Navigasi</h3>
+      <a href="#/">Beranda</a>
+      <a href="#/jadwal">Jadwal</a>
+      <a href="#/stasiun">Stasiun</a>
+      <a href="#/komunitas">Komunitas</a>
+    </nav>
+    <div class="foot-col">
+      <h3>Informasi</h3>
+      <a href="#/tentang">Tentang</a>
+      <a href="#/panduan">Panduan</a>
+      <p class="foot-src">Data: GAPEKA 2026 - KP-DJKA 116, 117, 118, dan 119 Tahun 2026 (ditetapkan 30 Oktober 2026, berlaku 1 Desember 2026).</p>
+    </div>
+  </div>
+  <div class="wrap foot-bottom">
+    <span>© 2026 GAPEKA 2026</span>
+    <span class="foot-ver">Status data: <b id="foot-ver">GAPEKA 2026 · aktif</b></span>
   </div>
 </footer>
 <div id="toasts" class="toasts" aria-live="polite"></div>
