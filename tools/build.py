@@ -237,6 +237,21 @@ for code in sorted(set(st_by_code)|set(byc1)|set(byc2)):
         'code_conflict_with':[r['name'] for r in bad] or None,'lat':None,'lon':None})
     code2id[code]=f'STN-{code}'
 rescued=[(s_['code'],s_['master_code'],s_['name']) for s_ in stations if s_['area_match']=='nama (kode berbeda)']
+# ---------- overrides hasil verifikasi manual ----------
+# data/station_overrides.json berisi koreksi area/island/kab_kota untuk stasiun yang tidak
+# tercantum pada daftar sumber. Tanpa ini, rebuild akan menghapus koreksi tersebut.
+_ov_path=D+'station_overrides.json'
+if os.path.exists(_ov_path):
+    _ov={o['code']:o for o in json.load(open(_ov_path))}
+    for s_ in stations:
+        o=_ov.get(s_['code'])
+        if o:
+            s_['area']=o['area']; s_['island']=o.get('island')
+            if o.get('kab_kota'): s_['kab_kota']=o['kab_kota']
+            s_['area_source']=o.get('area_source','admin'); s_['area_match']=o.get('area_match')
+            s_['area_candidates_conflict']=None
+    area_conflicts=[c for c in area_conflicts if c[0] not in _ov]
+    print(f'overrides diterapkan: {len(_ov)}')
 sched=[];routes=[]
 for t in trains:
     for s in t['stops']:

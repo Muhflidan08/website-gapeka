@@ -1,0 +1,738 @@
+[
+ {
+  "code": "AKN",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Labuhanbatu",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "BDW",
+  "area": "DAOP3",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Cirebon",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "BGM",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lahat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "BIB",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "BOP",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kota Bogor",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "BSG",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Langkat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "BTI",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Selatan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "BUU",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Asahan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CEP",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Utara",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CGB",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Bogor",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CKM",
+  "area": "DAOP3",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Subang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CLH",
+  "area": "DAOP3",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Indramayu",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CMS",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Utara",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CO",
+  "area": "DAOP4",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Pemalang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CPH",
+  "area": "DIVRE2",
+  "island": "Sumatera",
+  "kab_kota": "Kota Pariaman",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CRA",
+  "area": "DAOP3",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Subang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CS",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Bogor",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "CSA",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Sukabumi",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "DMR",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Simalungun",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "DNB",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Labuhanbatu",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "DPL",
+  "area": "DAOP4",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Blora",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "GBA",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Langkat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "GD",
+  "area": "DAOP4",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Grobogan",
+  "area_source": "daftar_1",
+  "area_match": "kode"
+ },
+ {
+  "code": "GDR",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Selatan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "GLB",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "GM",
+  "area": "DAOP5",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Cilacap",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "GNM",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "GR",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kota Bandar Lampung",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "HJP",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Tengah",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "IDO",
+  "area": "DAOP8",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Gresik",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "IMA",
+  "area": "DIVRE2",
+  "island": "Sumatera",
+  "kab_kota": "Kota Padang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "JIS",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kota Administrasi Jakarta Utara",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "JTK",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Tangerang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KAG",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Utara",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KAJ",
+  "area": "DIVRE2",
+  "island": "Sumatera",
+  "kab_kota": "Kota Padang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KAS",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kota Palembang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KE",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Sukabumi",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KED",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KMR",
+  "area": "DAOP6",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Karanganyar",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KOP",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Rejang Lebong",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KRI",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kota Bekasi",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KRL",
+  "area": "DAOP5",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Cilacap",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KSB",
+  "area": "DAOP8",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Blitar",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "KTM",
+  "area": "DAOP3",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Indramayu",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "LAR",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kota Bandar Lampung",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "LBU",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kota Medan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "LEB",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "MLI",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lahat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "MRL",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "MRP",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lahat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "MSG",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Bogor",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "MSL",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Empat Lawang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "MTR",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kota Administrasi Jakarta Timur",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "NRU",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PBD",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Langkat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PBRX5",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kota Prabumulih",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PBRX6",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kota Prabumulih",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PDRG",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Bogor",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PNG",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PNM",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kota Prabumulih",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "POSIDR",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Ogan Ilir",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PRU",
+  "area": "DIVRE2",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Padang Pariaman",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PSJ",
+  "area": "DAOP2",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Garut",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PTA",
+  "area": "DAOP4",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Pemalang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PUB",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kota Medan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "PYK",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Ogan Ilir",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "RAPB",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Labuhanbatu",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "RGS",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Tengah",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "RJS",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Selatan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SBT",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Langkat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SCT",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lahat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SD",
+  "area": "DAOP4",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Tegal",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SDN",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SIG",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Ogan Ilir",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SKN",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kota Bandar Lampung",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SKP",
+  "area": "DAOP5",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Cilacap",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SLS",
+  "area": "DIVRE4",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lampung Tengah",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SNA",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lahat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SUA",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Lahat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "SUDB",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kota Administrasi Jakarta Pusat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "TAS",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Langkat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "TI",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Empat Lawang",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "TIS",
+  "area": "DAOP3",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Indramayu",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "TMB",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "TPP",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kota Medan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "TPU",
+  "area": "DIVRE1",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Langkat",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "UI",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kota Depok",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "UJM",
+  "area": "DIVRE3",
+  "island": "Sumatera",
+  "kab_kota": "Kabupaten Muara Enim",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "UP",
+  "area": "DAOP1",
+  "island": "Jawa",
+  "kab_kota": "Kota Administrasi Jakarta Selatan",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "WDU",
+  "area": "DAOP4",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Blora",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "WNR",
+  "area": "DAOP2",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Garut",
+  "area_source": "admin",
+  "area_match": null
+ },
+ {
+  "code": "YIA",
+  "area": "DAOP6",
+  "island": "Jawa",
+  "kab_kota": "Kabupaten Kulon Progo",
+  "area_source": "admin",
+  "area_match": null
+ }
+]
