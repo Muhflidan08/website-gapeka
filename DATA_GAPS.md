@@ -2,6 +2,8 @@
 
 Dihasilkan otomatis oleh `tools/build.py`. Angka rinci ada di `data/_report.json`.
 
+Status pemeriksaan (audit repo, 2026-12-06): catatan ini masih relevan dengan data/kode saat ini. Angka di bawah mengacu pada hasil ekstraksi di `data/_report.json`; jangan dianggap berubah kecuali ekstraksi/validasi ulang dijalankan.
+
 ## Yang sudah diverifikasi
 - 3.165 perjalanan (nomor KA) terekstrak: Jawa 2.631, Sumbagut 158, Sumbar 58, Sumbagsel 318
   (nomor berpasangan seperti 42-43 dipecah menjadi KA terpisah).
@@ -19,8 +21,10 @@ Dihasilkan otomatis oleh `tools/build.py`. Angka rinci ada di `data/_report.json
    daftarnya ada di `_report.json` -> `code_conflicts`. Gundih (GD) dan Wlingi (WLG) wilayahnya bertentangan antar-daftar
    sehingga dikosongkan (`area_candidates_conflict`). 92 sisanya (mayoritas Sumatera bagian selatan) ada di `still_unmapped`.
 2. **Divre III dan IV**: daftar pertama menggabungkannya (`DIVRE3/4`, 4 stasiun masih berstatus ini); daftar kedua memisahkan tetapi hanya mencantumkan 4 stasiun Divre III, jadi pembagian Divre III/IV belum bisa dianggap lengkap.
-3. **Koordinat (lat/lon)** tidak ada di sumber mana pun, jadi peta rute geografis belum bisa dibuat. Tampilan
-   daftar stasiun/diagram rute tetap bisa. Koordinat perlu sumber resmi tambahan.
+3. **Koordinat (lat/lon)** belum ada di database jadwal (0 dari 550 stasiun di jadwal). Peta rute geografis belum bisa dibuat.
+   Tooling integrasi/validasi koordinat sudah ada (tahap 7, `npm run coords` / Admin > Data GAPEKA > Koordinat), tetapi koordinat
+   hanya boleh diisi dari sumber resmi (mis. HUBNET Kemenhub/BIG) melalui proses dry-run + review; jangan diisi perkiraan.
+   Tampilan daftar stasiun/diagram urutan rute tetap bisa tanpa koordinat.
 4. **Hari operasi / periode fakultatif**: tidak tercantum di dokumen, hanya penanda Reguler/Fakultatif.
    `operating_days.json` belum dibuat.
 5. **Stasiun tanpa jam**: 9.868 pemberhentian bertanda "berhenti tanpa jam" (commuter/lokal Sumbar, "Berh Sb"),

@@ -1,4 +1,14 @@
 PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS gapeka_versions (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','archived')),
+  effective_from TEXT,
+  effective_to TEXT,
+  source TEXT,
+  notes TEXT,
+  imported_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS stations (
   id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT, area TEXT, island TEXT,
   kab_kota TEXT, provinsi TEXT, lat REAL, lon REAL,
@@ -14,13 +24,16 @@ CREATE TABLE IF NOT EXISTS trains (
   category TEXT NOT NULL REFERENCES categories(id), subcategory TEXT, class TEXT,
   facultative INTEGER NOT NULL DEFAULT 0, operator TEXT, km TEXT, dep TEXT, arr TEXT,
   origin_station TEXT, dest_station TEXT, n_stops INTEGER, pair_group TEXT,
-  kelas_raw TEXT, jadwal_doc TEXT, unmapped_stations TEXT
+  kelas_raw TEXT, jadwal_doc TEXT, unmapped_stations TEXT,
+  version_id TEXT NOT NULL DEFAULT '2026' REFERENCES gapeka_versions(id),
+  legacy_train_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_tr_no ON trains(no COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_tr_name ON trains(name COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_tr_cat ON trains(category);
 CREATE TABLE IF NOT EXISTS train_areas (
   train_id TEXT NOT NULL REFERENCES trains(id) ON DELETE CASCADE, area TEXT NOT NULL,
+  version_id TEXT NOT NULL DEFAULT '2026' REFERENCES gapeka_versions(id),
   PRIMARY KEY (train_id, area)
 );
 CREATE INDEX IF NOT EXISTS idx_ta_area ON train_areas(area);
@@ -30,6 +43,7 @@ CREATE TABLE IF NOT EXISTS stops (
   station_id TEXT NOT NULL REFERENCES stations(id),
   arr TEXT, day_arr INTEGER, dep TEXT, day_dep INTEGER,
   kind TEXT NOT NULL, note TEXT, raw TEXT, flags TEXT,
+  version_id TEXT NOT NULL DEFAULT '2026' REFERENCES gapeka_versions(id),
   PRIMARY KEY (train_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_stops_station ON stops(station_id);

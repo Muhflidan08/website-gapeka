@@ -5,6 +5,8 @@ const { httpError } = require('../http');
 const { singleFile, processImage, removeFiles, url } = require('../uploads');
 const { audit } = require('../appdb');
 const S = require('../social');
+const F = require('../friends');
+const P = require('../people');
 const { int } = require('../util');
 const GENDERS = ['laki-laki', 'perempuan', 'tidak-disebutkan'];
 const USERNAME = /^[A-Za-z0-9_]{3,24}$/;
@@ -13,14 +15,12 @@ module.exports = (appdb) => {
   const act = limiter({ windowMs: 60e3, max: 60, key: (req) => 'u' + (req.user ? req.user.id : req.ip) });
   const upl = limiter({ windowMs: 3600e3, max: 20, key: (req) => 'u' + (req.user ? req.user.id : req.ip), message: 'Terlalu banyak unggahan. Coba lagi nanti.' });
   r.limits = { act, upl };
-  const counts = (id) => ({
-    posts: appdb.prepare("SELECT COUNT(*) c FROM posts WHERE user_id=? AND status='active'").get(id).c,
-    followers: appdb.prepare('SELECT COUNT(*) c FROM follows f JOIN users u ON u.id=f.follower_id WHERE f.followee_id=? AND u.status=\'active\'').get(id).c,
-    following: appdb.prepare('SELECT COUNT(*) c FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=? AND u.status=\'active\'').get(id).c });
+  const counts = (id) => P.counts(appdb, id);
   const publicView = (u, viewer) => ({ id: u.id, username: u.username, display_name: u.display_name, bio: u.bio || '', avatar: url(u.avatar), banner: url(u.banner),
     role: u.role === 'admin' ? 'admin' : 'user', joined_at: u.created_at, ...counts(u.id), is_me: !!viewer && viewer.id === u.id,
-    is_following: !!viewer && !!appdb.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(viewer.id, u.id) });
-  const privateView = (u) => ({ ...publicView(u, { id: u.id }), email: u.email, gender: u.gender || '', birthplace: u.birthplace || '', birthdate: u.birthdate || '' });
+    is_following: !!viewer && !!appdb.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(viewer.id, u.id),
+    friend_status: F.statusFor(appdb, viewer && viewer.id, u.id) });
+  const privateView = (u) => ({ ...publicView(u, { id: u.id }), email: u.email, gender: u.gender || '', birthplace: u.birthplace || '', birthdate: u.birthdate || '', friend_requests_incoming: F.pendingIn(appdb, u.id) });
 
   r.get('/users/active', (req, res) => {
     const rows = appdb.prepare(`SELECT u.username,u.display_name,u.avatar,
@@ -29,6 +29,24 @@ module.exports = (appdb) => {
       FROM users u WHERE u.status='active' ORDER BY (np*3+nc) DESC, u.id LIMIT ?`).all(int(req.query.limit, 6, 1, 20)).filter((x) => x.np + x.nc > 0);
     res.json(rows.map((x) => ({ username: x.username, display_name: x.display_name, avatar: url(x.avatar), posts: x.np, comments: x.nc })));
   });
+  // Must be declared before /users/:username so "search" is not read as a username.
+  r.get('/users/suggestions', (req, res) => {
+    const limit = int(req.query.limit, 4, 1, 12);
+    res.json({ items: P.suggestions(appdb, req.user ? req.user.id : 0, { limit }) });
+  });
+  r.get('/users/search', (req, res) => {
+    const q = String(req.query.q || '').trim(), limit = int(req.query.limit, 12, 1, 30), page = int(req.query.page, 1, 1, 1e6);
+    const out = P.search(appdb, q, req.user ? req.user.id : 0, { limit, offset: (page - 1) * limit });
+    res.json({ ...out, page, limit, pages: Math.ceil(out.total / limit), q });
+  });
+  const listRoute = (kind) => r.get('/users/:username/' + kind, (req, res) => {
+    const u = appdb.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE AND status='active'").get(req.params.username);
+    if (!u) throw httpError(404, 'Pengguna tidak ditemukan.');
+    const limit = int(req.query.limit, 20, 1, 50), page = int(req.query.page, 1, 1, 1e6);
+    const out = P.list(appdb, u.id, kind, req.user ? req.user.id : 0, { limit, offset: (page - 1) * limit });
+    res.json({ ...out, page, limit, pages: Math.ceil(out.total / limit) });
+  });
+  listRoute('friends'); listRoute('followers'); listRoute('following');
   r.get('/users/:username', (req, res) => {
     const u = appdb.prepare("SELECT * FROM users WHERE username=? COLLATE NOCASE AND status='active'").get(req.params.username);
     if (!u) throw httpError(404, 'Pengguna tidak ditemukan.');

@@ -89,6 +89,24 @@ CREATE TABLE IF NOT EXISTS follows (
   PRIMARY KEY (follower_id, followee_id), CHECK (follower_id != followee_id)
 );
 CREATE INDEX IF NOT EXISTS idx_follows_followee ON follows(followee_id);
+-- Two-way friendship. A single row per pair (user_a < user_b) holds the state, so two
+-- opposite pending requests can never exist at once. requester_id identifies who asked.
+CREATE TABLE IF NOT EXISTS friendships (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  addressee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  responded_at TEXT,
+  CHECK (user_a < user_b),
+  CHECK (requester_id IN (user_a, user_b)),
+  CHECK (addressee_id IN (user_a, user_b))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_friend_pair ON friendships(user_a, user_b);
+CREATE INDEX IF NOT EXISTS idx_friend_b ON friendships(user_b, status);
+CREATE INDEX IF NOT EXISTS idx_friend_a ON friendships(user_a, status);
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

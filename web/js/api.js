@@ -15,7 +15,7 @@ export async function api(path, params = {}, opts = {}) {
   try { res = await fetch(url, opts.method ? { method: opts.method, headers: { 'content-type': 'application/json', 'x-requested-with': 'gapeka' }, body: opts.body ? JSON.stringify(opts.body) : undefined } : undefined); } catch { throw new Error('Tidak dapat terhubung ke server.'); }
   let body = null;
   try { body = await res.json(); } catch { /* ignore */ }
-  if (!res.ok) { if (res.status === 401 && !path.startsWith('/auth/')) document.dispatchEvent(new CustomEvent('unauthorized')); const e = new Error((body && body.error) || 'Terjadi kesalahan (' + res.status + ')'); e.status = res.status; e.field = body && body.field; throw e; }
+  if (!res.ok) { if (res.status === 401 && !path.startsWith('/auth/')) document.dispatchEvent(new CustomEvent('unauthorized')); const e = new Error((body && body.error) || 'Terjadi kesalahan (' + res.status + ')'); e.status = res.status; e.field = body && body.field; e.code = body && body.code; throw e; }
   return body;
 }
 const cache = new Map();
@@ -31,6 +31,6 @@ export async function upload(method, path, formData) {
   let res;
   try { res = await fetch('/api' + path, { method, headers: { 'x-requested-with': 'gapeka' }, body: formData }); } catch { throw new Error('Tidak dapat terhubung ke server.'); }
   let body = null; try { body = await res.json(); } catch { /* ignore */ }
-  if (!res.ok) { if (res.status === 401) document.dispatchEvent(new CustomEvent('unauthorized')); const e = new Error((body && body.error) || 'Unggahan gagal (' + res.status + ')'); e.status = res.status; e.field = body && body.field; throw e; }
+  if (!res.ok) { if (res.status === 401) document.dispatchEvent(new CustomEvent('unauthorized')); const e = new Error((body && body.error) || 'Unggahan gagal (' + res.status + ')'); e.status = res.status; e.field = body && body.field; e.code = body && body.code; throw e; }
   return body;
 }

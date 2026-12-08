@@ -1,4 +1,4 @@
-const assert = require('assert');
+﻿const assert = require('assert');
 const os = require('os'), fs = require('fs'), path = require('path'), cp = require('child_process');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gapeka-data-'));
 process.env.GAPEKA_UPLOADS = path.join(TMP, 'up');
@@ -161,12 +161,15 @@ const { DB_PATH, open } = require('../src/db');
       [s, j] = await call(adm, 'GET', '/api/admin/audit?action=data_'); assert(j.items.some((x) => x.action === 'data_import') && j.items.some((x) => x.action === 'data_export'), 'admin audit has data actions');
 
       // ---------- seed script must not wipe admin edits
-      const dbCopy = path.join(TMP, 'seedtest.db'); db.pragma('wal_checkpoint(TRUNCATE)'); fs.copyFileSync(dbFile, dbCopy);
+      const dbCopy = path.join(TMP, 'seedtest.db'); db.pragma('wal_checkpoint(TRUNCATE)'); await new Promise((resolve) => srv.close(resolve)); db.close(); fs.copyFileSync(dbFile, dbCopy); for (const suf of ['-wal','-shm']) { const f=dbFile+suf; if (fs.existsSync(f)) fs.copyFileSync(f, dbCopy+suf); }
       const run = (args) => cp.spawnSync(process.execPath, ['src/db/import.js', ...args], { cwd: path.join(__dirname, '..'), env: { ...process.env, GAPEKA_DB: dbCopy }, encoding: 'utf8' });
-      let r = run([]); assert.equal(r.status, 1, 'refuses to overwrite edited DB'); assert(/DIBATALKAN/.test(r.stderr)); assert.equal(new Database(dbCopy, { readonly: true }).prepare("SELECT COUNT(*) c FROM stations WHERE code='IM1'").get().c, 1, 'edits intact');
+      let r = run([]); assert.equal(r.status, 1, 'refuses to overwrite edited DB'); assert(/DIBATALKAN/.test(r.stderr)); { const ro = new Database(dbCopy, { readonly: true }); assert.equal(ro.prepare("SELECT COUNT(*) c FROM stations WHERE code='IM1'").get().c, 1, 'edits intact'); ro.close(); }
       r = run(['--force']); assert.equal(r.status, 0, r.stderr); assert(fs.readdirSync(path.join(TMP, 'backups')).some((f) => f.startsWith('gapeka-before-import-')), 'forced re-seed makes a backup first');
       assert.equal(new Database(dbCopy, { readonly: true }).prepare("SELECT COUNT(*) c FROM stations WHERE code='IM1'").get().c, 0, 'forced re-seed restores pristine data');
       console.log('DATA OK');
     } catch (e) { console.error('DATA FAIL', e); process.exitCode = 1; } finally { srv.close(); }
   });
 })();
+
+
+

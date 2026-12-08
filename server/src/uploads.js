@@ -38,7 +38,17 @@ async function processImage(buf, { width = 1600, height = 1600, fit = 'inside' }
   return info;
 }
 function removeFiles(files) {
-  for (const f of [].concat(files || [])) { if (f && /^[a-f0-9]{32}\.webp$/.test(f)) { try { fs.unlinkSync(path.join(UP_DIR, f)); } catch { /* already gone */ } } }
+  for (const f of [].concat(files || [])) {
+    if (!f || !/^[a-f0-9]{32}\.webp$/.test(f)) continue;
+    const p = path.join(UP_DIR, f);
+    for (let i = 0; i < 5; i++) {
+      try { fs.unlinkSync(p); break; } catch (e) {
+        if (e && e.code === 'ENOENT') break;
+        if ((e && (e.code === 'EBUSY' || e.code === 'EPERM')) && i < 4) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); continue; }
+        break; // other errors: keep best-effort behavior
+      }
+    }
+  }
 }
 const url = (f) => (f ? '/uploads/' + f : null);
 module.exports = { postImages, singleFile, processImage, removeFiles, url, UP_DIR, MAX_IMAGES };

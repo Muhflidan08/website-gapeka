@@ -48,7 +48,15 @@ module.exports = (appdb, sess, mailer) => {
   });
 
   r.post('/logout', (req, res) => { sess.destroy(req, res); res.json({ ok: true }); });
-  r.get('/me', (req, res) => res.json({ user: req.user }));
+  r.post('/logout-all', requireAuth, (req, res) => { sess.destroyAll(req.user.id); sess.destroy(req, res); res.json({ ok: true }); });
+  r.get('/me', (req, res) => {
+    if (!req.user && req.sessionExpired) return res.status(401).json({ error: 'Sesi Anda telah berakhir, silakan masuk kembali.', code: 'session_expired' });
+    res.json({ user: req.user });
+  });
+  r.get('/session', requireAuth, (req, res) => {
+    const info = sess.info(req);
+    res.json(info || { created_at: null, expires_at: null, ttl_ms: sess.ttl, user_agent: '', other_sessions: 0 });
+  });
 
   r.patch('/me', requireAuth, (req, res) => {
     const name = str(req.body.display_name).trim();

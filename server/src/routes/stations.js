@@ -1,6 +1,7 @@
 const express = require('express');
 const { likeEsc, int, list } = require('../util');
 const { AREAS, KIND_LABEL } = require('../constants');
+const { resolveVersionId, hasVersioning } = require('../versioning');
 module.exports = (db) => {
   const r = express.Router();
   r.get('/', (req, res) => {
@@ -22,7 +23,14 @@ module.exports = (db) => {
   });
   r.get('/top/busiest', (req, res) => {
     const n = int(req.query.limit, 8, 1, 30);
-    const rows = db.prepare(`SELECT st.code, st.name, st.area, COUNT(DISTINCT t.id) trains FROM stops s
+    const versioned = hasVersioning(db);
+    const version = resolveVersionId(db, req.query.version);
+    const rows = versioned
+      ? db.prepare(`SELECT st.code, st.name, st.area, COUNT(DISTINCT t.id) trains FROM stops s
+      JOIN trains t ON t.id=s.train_id JOIN stations st ON st.id=s.station_id
+      WHERE t.category NOT IN ('dinas') AND s.kind IN ('start','end','stop','stop_unscheduled') AND t.version_id=? AND s.version_id=?
+      GROUP BY st.id ORDER BY trains DESC LIMIT ?`).all(version, version, n)
+      : db.prepare(`SELECT st.code, st.name, st.area, COUNT(DISTINCT t.id) trains FROM stops s
       JOIN trains t ON t.id=s.train_id JOIN stations st ON st.id=s.station_id
       WHERE t.category NOT IN ('dinas') AND s.kind IN ('start','end','stop','stop_unscheduled')
       GROUP BY st.id ORDER BY trains DESC LIMIT ?`).all(n);
@@ -35,8 +43,15 @@ module.exports = (db) => {
     s.area_name = s.area ? (AREAS[s.area] || [s.area])[0] : null;
     s.data_flags = s.data_flags ? JSON.parse(s.data_flags) : null;
     const withDinas = req.query.dinas === '1';
+    const versioned = hasVersioning(db);
+    const version = resolveVersionId(db, req.query.version);
     // Dinas (lokomotif/rangkaian) hanya punya stasiun awal-akhir -> disembunyikan kecuali diminta
-    const rows = db.prepare(`SELECT t.id,t.no,t.name,t.relasi,t.category,t.class,t.facultative,t.origin_station,t.dest_station,
+    const rows = versioned
+      ? db.prepare(`SELECT t.id,t.no,t.name,t.relasi,t.category,t.class,t.facultative,t.origin_station,t.dest_station,
+        s2.arr,s2.day_arr,s2.dep,s2.day_dep,s2.kind,s2.note
+      FROM stops s2 JOIN trains t ON t.id=s2.train_id WHERE s2.station_id=? AND t.version_id=? AND s2.version_id=? ${withDinas ? '' : "AND t.category!='dinas'"}
+      ORDER BY t.category, COALESCE(s2.dep,s2.arr), t.no`).all(s.id, version, version)
+      : db.prepare(`SELECT t.id,t.no,t.name,t.relasi,t.category,t.class,t.facultative,t.origin_station,t.dest_station,
         s2.arr,s2.day_arr,s2.dep,s2.day_dep,s2.kind,s2.note
       FROM stops s2 JOIN trains t ON t.id=s2.train_id WHERE s2.station_id=? ${withDinas ? '' : "AND t.category!='dinas'"}
       ORDER BY t.category, COALESCE(s2.dep,s2.arr), t.no`).all(s.id);
@@ -50,7 +65,8 @@ module.exports = (db) => {
     }
     const cats = db.prepare('SELECT id,name FROM categories').all();
     res.json({ station: s, total_trains: rows.length, groups: cats.filter((c) => groups[c.id]).map((c) => ({ category: c.id, name: c.name, ...groups[c.id] })),
-      notes: ['Dokumen GAPEKA Jawa tidak mencantumkan stasiun yang dilewati langsung, sehingga di Jawa hanya KA yang berhenti/berangkat/tiba yang tampil.'] });
+      notes: ['Dokumen GAPEKA Jawa tidak mencantumkan stasiun yang dilewati langsung, sehingga di Jawa hanya KA yang berhenti/berangkat/tiba yang tampil.'],
+      version });
   });
   return r;
 };

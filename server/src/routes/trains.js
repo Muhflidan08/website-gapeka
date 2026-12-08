@@ -1,11 +1,15 @@
 const express = require('express');
 const { likeEsc, int, list } = require('../util');
 const { AREAS, KIND_LABEL } = require('../constants');
+const { resolveVersionId, hasVersioning } = require('../versioning');
 module.exports = (db) => {
   const r = express.Router();
   const SORTS = { name: 't.name', no: 't.no', dep: 't.dep', arr: 't.arr', km: 't.id' };
   r.get('/', (req, res) => {
     const q = req.query, where = [], p = [];
+    const versioned = hasVersioning(db);
+    const version = resolveVersionId(db, q.version);
+    if (versioned) { where.push('t.version_id = ?'); p.push(version); }
     if (q.q) {
       where.push(`(t.name LIKE ? ESCAPE '\\' OR t.no LIKE ? ESCAPE '\\' OR t.relasi LIKE ? ESCAPE '\\' OR so.name LIKE ? ESCAPE '\\' OR sd.name LIKE ? ESCAPE '\\')`);
       const l = likeEsc(q.q); p.push(l, l, l, l, l);
@@ -32,20 +36,37 @@ module.exports = (db) => {
     const rows = db.prepare(`SELECT t.id,t.no,t.name,t.relasi,t.category,t.subcategory,t.class,t.facultative,t.operator,t.dep,t.arr,t.n_stops,t.region_doc,
         so.code origin_code, so.name origin_name, sd.code dest_code, sd.name dest_name
         ${FROM} ORDER BY ${sort} COLLATE NOCASE ${order}, t.dep ASC, t.id ASC LIMIT ? OFFSET ?`).all(...p, limit, (page - 1) * limit);
-    const ar = db.prepare('SELECT area FROM train_areas WHERE train_id=? ORDER BY area');
-    rows.forEach((t) => { t.areas = ar.all(t.id).map((x) => x.area); t.facultative = !!t.facultative; });
-    res.json({ total, page, limit, pages: Math.ceil(total / limit), items: rows });
+    const ar = versioned
+      ? db.prepare('SELECT area FROM train_areas WHERE train_id=? AND version_id=? ORDER BY area')
+      : db.prepare('SELECT area FROM train_areas WHERE train_id=? ORDER BY area');
+    rows.forEach((t) => { t.areas = (versioned ? ar.all(t.id, version) : ar.all(t.id)).map((x) => x.area); t.facultative = !!t.facultative; });
+    res.json({ total, page, limit, pages: Math.ceil(total / limit), items: rows, version });
   });
   r.get('/:id', (req, res) => {
-    const t = db.prepare(`SELECT t.*, so.code origin_code, so.name origin_name, sd.code dest_code, sd.name dest_name FROM trains t
+    const versioned = hasVersioning(db);
+    const version = resolveVersionId(db, req.query.version);
+    const t = versioned
+      ? db.prepare(`SELECT t.*, so.code origin_code, so.name origin_name, sd.code dest_code, sd.name dest_name FROM trains t
+      LEFT JOIN stations so ON so.id=t.origin_station LEFT JOIN stations sd ON sd.id=t.dest_station WHERE t.id=? AND t.version_id=?`).get(req.params.id, version)
+        || db.prepare(`SELECT t.*, so.code origin_code, so.name origin_name, sd.code dest_code, sd.name dest_name FROM trains t
+      LEFT JOIN stations so ON so.id=t.origin_station LEFT JOIN stations sd ON sd.id=t.dest_station WHERE t.id=?`).get(req.params.id)
+      : db.prepare(`SELECT t.*, so.code origin_code, so.name origin_name, sd.code dest_code, sd.name dest_name FROM trains t
       LEFT JOIN stations so ON so.id=t.origin_station LEFT JOIN stations sd ON sd.id=t.dest_station WHERE t.id=?`).get(req.params.id);
     if (!t) return res.status(404).json({ error: 'KA tidak ditemukan' });
     t.facultative = !!t.facultative; t.unmapped_stations = t.unmapped_stations ? JSON.parse(t.unmapped_stations) : [];
-    t.areas = db.prepare('SELECT area FROM train_areas WHERE train_id=? ORDER BY area').all(t.id).map((x) => ({ code: x.area, name: (AREAS[x.area] || [x.area])[0] }));
-    t.stops = db.prepare(`SELECT s.seq, st.code, st.name, st.area, s.arr, s.day_arr, s.dep, s.day_dep, s.kind, s.note, s.flags
+    const v = t.version_id || version;
+    t.areas = (versioned
+      ? db.prepare('SELECT area FROM train_areas WHERE train_id=? AND version_id=? ORDER BY area').all(t.id, v)
+      : db.prepare('SELECT area FROM train_areas WHERE train_id=? ORDER BY area').all(t.id)
+    ).map((x) => ({ code: x.area, name: (AREAS[x.area] || [x.area])[0] }));
+    t.stops = (versioned
+      ? db.prepare(`SELECT s.seq, st.code, st.name, st.area, s.arr, s.day_arr, s.dep, s.day_dep, s.kind, s.note, s.flags
+      FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.train_id=? AND s.version_id=? ORDER BY s.seq`).all(t.id, v)
+      : db.prepare(`SELECT s.seq, st.code, st.name, st.area, s.arr, s.day_arr, s.dep, s.day_dep, s.kind, s.note, s.flags
       FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.train_id=? ORDER BY s.seq`).all(t.id)
-      .map((s) => ({ ...s, label: KIND_LABEL[s.kind], flags: s.flags ? JSON.parse(s.flags) : [], stops_here: ['start', 'end', 'stop', 'stop_unscheduled'].includes(s.kind) }));
+    ).map((s) => ({ ...s, label: KIND_LABEL[s.kind], flags: s.flags ? JSON.parse(s.flags) : [], stops_here: ['start', 'end', 'stop', 'stop_unscheduled'].includes(s.kind) }));
     t.stop_count = t.stops.filter((s) => s.stops_here).length;
+    t.version = v;
     res.json(t);
   });
   return r;

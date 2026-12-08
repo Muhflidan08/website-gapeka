@@ -65,6 +65,30 @@ const srv = app.listen(0, async () => {
     [s] = await call(jar(), 'POST', '/api/auth/reset', { token: captured, password: 'terbaru456' }); assert.equal(s, 400, 'token single-use');
     [s, j] = await call(a, 'GET', '/api/auth/me'); assert.equal(j.user, null, 'reset revokes sessions');
     [s] = await call(a, 'POST', '/api/auth/login', { identifier: 'rina_01', password: 'terbaru123' }); assert.equal(s, 200);
+    // ---- session info, expiry and logout-all
+    [s, j] = await call(a, 'GET', '/api/auth/session'); assert.equal(s, 200); assert(j.expires_at > Date.now()); assert.equal(j.ttl_ms, 7 * 864e5, 'default 7 day ttl'); assert('user_agent' in j);
+    // an expired session is rejected with a code and the cookie is cleared on the spot
+    const expire = () => {
+      const row = appdb.prepare('SELECT token_hash FROM sessions ORDER BY rowid DESC LIMIT 1').get();
+      appdb.prepare('UPDATE sessions SET expires_at=? WHERE token_hash=?').run(Date.now() - 1000, row.token_hash);
+      return row.token_hash;
+    };
+    let tok = expire();
+    [s, j] = await call(a, 'GET', '/api/favorites'); assert.equal(s, 401); assert.equal(j.code, 'session_expired'); assert(/Sesi Anda telah berakhir/.test(j.error));
+    assert.equal(a.c, '', 'expired cookie cleared'); assert(/Expires=Thu, 01 Jan 1970/.test(a.raw));
+    assert.equal(appdb.prepare('SELECT COUNT(*) c FROM sessions WHERE token_hash=?').get(tok).c, 1, 'expired row kept briefly for the message');
+    // /auth/me carries the same signal (the SPA calls it on boot)
+    [s] = await call(a, 'POST', '/api/auth/login', { identifier: 'rina_01', password: 'terbaru123' }); assert.equal(s, 200);
+    tok = expire();
+    [s, j] = await call(a, 'GET', '/api/auth/me'); assert.equal(s, 401); assert.equal(j.code, 'session_expired'); assert.equal(a.c, '');
+    // fresh login, then logout-all revokes every session
+    [s] = await call(a, 'POST', '/api/auth/login', { identifier: 'rina_01', password: 'terbaru123' }); assert.equal(s, 200);
+    const other = jar(); [s] = await call(other, 'POST', '/api/auth/login', { identifier: 'rina_01', password: 'terbaru123' }); assert.equal(s, 200);
+    [s, j] = await call(a, 'GET', '/api/auth/session'); assert.equal(j.other_sessions, 1);
+    [s] = await call(a, 'POST', '/api/auth/logout-all'); assert.equal(s, 200);
+    [s, j] = await call(other, 'GET', '/api/auth/me'); assert.equal(j.user, null, 'logout-all cleared other device');
+    [s, j] = await call(a, 'GET', '/api/auth/me'); assert.equal(j.user, null, 'logout-all cleared self');
+    [s] = await call(a, 'POST', '/api/auth/login', { identifier: 'rina_01', password: 'terbaru123' }); assert.equal(s, 200);
     // disabled account
     appdb.prepare("UPDATE users SET status='disabled' WHERE username='rina_01'").run();
     [s, j] = await call(a, 'GET', '/api/auth/me'); assert.equal(j.user, null, 'disabled user loses session');

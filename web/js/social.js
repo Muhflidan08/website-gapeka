@@ -75,7 +75,7 @@ export async function share(id) {
 }
 
 // ---- post card
-export function postCard(p, { onDeleted, detail = false } = {}) {
+export function postCard(p, { onDeleted, onChange, detail = false } = {}) {
   const root = h('article', { class: 'post' });
   const draw = () => {
     clear(root);
@@ -89,9 +89,26 @@ export function postCard(p, { onDeleted, detail = false } = {}) {
       const was = p.saved; p.saved = !was; draw();
       try { await send(was ? 'DELETE' : 'PUT', '/posts/' + p.id + '/save'); toast(was ? 'Dihapus dari tersimpan' : 'Postingan disimpan'); } catch (e) { p.saved = was; draw(); toast(e.message); }
     } }, p.saved ? '🔖 Tersimpan' : '🔖 Simpan');
+    // Owners get edit/delete on their own post; everyone else can report it.
     const menu = p.mine
-      ? [h('button', { type: 'button', onclick: () => edit() }, '✏️ Edit'), h('button', { type: 'button', onclick: async () => { if (await confirmDialog('Hapus postingan ini beserta foto dan komentarnya? Tindakan ini tidak dapat dibatalkan.', { danger: true, confirmText: 'Hapus', title: 'Hapus postingan' })) { try { await send('DELETE', '/posts/' + p.id); toast('Postingan dihapus'); onDeleted && onDeleted(p); } catch (e) { toast(e.message); } } } }, '🗑️ Hapus')]
+      ? [h('button', { type: 'button', onclick: () => editDialog() }, '✏️ Edit Postingan'),
+         h('button', { type: 'button', class: 'danger-item', onclick: async () => {
+           if (!await confirmDialog('Hapus postingan ini beserta foto dan komentarnya? Tindakan ini tidak dapat dibatalkan.', { danger: true, confirmText: 'Hapus Postingan', title: 'Hapus Postingan' })) return;
+           try { await send('DELETE', '/posts/' + p.id); toast('Postingan dihapus'); onDeleted && onDeleted(p); } catch (e) { toast(e.message); }
+         } }, '🗑️ Hapus Postingan')]
       : [h('button', { type: 'button', onclick: () => reportDialog('post', p.id) }, '🚩 Laporkan')];
+    const menuEl = h('div', { class: 'user-menu' }, menu);
+    const more = h('details', { class: 'more' }, h('summary', { 'aria-label': 'Menu lainnya', title: 'Menu lainnya' }, '⋯'), menuEl);
+    // The card sits mid-list, so a menu opened on the last row would be cut by the viewport:
+    // flip it above the trigger whenever there is not enough room below.
+    more.addEventListener('toggle', () => {
+      if (!more.open) return;
+      menuEl.classList.remove('up');
+      const btn = more.getBoundingClientRect(), mh = menuEl.offsetHeight || 0;
+      if (btn.bottom + mh + 12 > window.innerHeight && btn.top - mh - 12 > 0) menuEl.classList.add('up');
+    });
+    // Choosing an item (edit opens a modal, delete opens a confirm) closes the menu behind it.
+    menuEl.addEventListener('click', () => { more.open = false; });
     put(root,
       h('div', { class: 'post-h' }, h('a', { href: profileHref(p.author) }, avatar(p.author)),
         h('div', { class: 'who' }, h('a', { class: 'name', href: profileHref(p.author) }, p.author.display_name), h('div', { class: 'small muted' }, '@' + p.author.username + ' · ', h('time', { datetime: p.created_at, title: fullDate(p.created_at) }, ago(p.created_at)), p.edited ? ' · diedit' : '')),
@@ -100,18 +117,31 @@ export function postCard(p, { onDeleted, detail = false } = {}) {
       p.images.length ? h('div', { class: 'imgs n' + p.images.length }, p.images.map((im, i) => h('button', { type: 'button', 'aria-label': 'Perbesar foto ' + (i + 1), onclick: () => lightbox(im.url) }, h('img', { src: im.url, width: im.width, height: im.height, alt: 'Foto ' + (i + 1) + ' dari postingan ' + p.author.display_name, loading: 'lazy' })))) : null,
       h('div', { class: 'post-f' }, likeBtn,
         detail ? h('span', { class: 'pbtn' }, '💬 ' + p.comments) : h('a', { class: 'pbtn', href: postHref(p.id), 'aria-label': p.comments + ' komentar' }, '💬 ' + p.comments),
-        saveBtn, h('button', { class: 'pbtn', type: 'button', onclick: () => share(p.id) }, '↗ Bagikan'),
-        h('details', { class: 'more' }, h('summary', { 'aria-label': 'Menu lainnya' }, '⋯'), h('div', { class: 'user-menu' }, menu))));
+        saveBtn, h('button', { class: 'pbtn', type: 'button', onclick: () => share(p.id) }, '↗ Bagikan'), more));
   };
-  function edit() {
-    clear(root);
-    const cap = h('textarea', { class: 'ta', maxlength: 1000, 'aria-label': 'Caption' }); cap.value = p.caption;
-    const opts = {}; const cat = h('select', { 'aria-label': 'Kategori' }); cached('/posts/meta/options').then((o) => { Object.entries(o.categories).forEach(([k, v]) => cat.append(h('option', { value: k, selected: k === p.category }, v))); });
+  // Edit lives in a modal so the card keeps its layout while the form is open.
+  async function editDialog() {
+    const cap = h('textarea', { class: 'ta', maxlength: 1000, 'aria-label': 'Caption' }); cap.value = p.caption || '';
+    const cat = h('select', { 'aria-label': 'Kategori' });
     const st = h('input', { type: 'text', value: p.station ? p.station.code : '', placeholder: 'Kode stasiun (opsional), mis. GMR', maxlength: 10, 'aria-label': 'Stasiun' });
     const err = h('div', { class: 'ferr', role: 'alert' });
-    put(root, h('div', { class: 'composer', style: 'padding:1rem' }, cap, h('div', { class: 'row' }, cat, st), err,
-      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; err.textContent = ''; try { const n = await send('PATCH', '/posts/' + p.id, { caption: cap.value, category: cat.value, station: st.value.trim() }); Object.assign(p, n); toast('Postingan diperbarui'); draw(); } catch (x) { err.textContent = x.message; e.currentTarget.disabled = false; } } }, 'Simpan'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: draw }, 'Batal'))));
+    const save = h('button', { class: 'btn', type: 'button' }, 'Simpan');
+    const d = modal('Edit Postingan', [
+      h('label', { class: 'f' }, 'Caption', cap),
+      h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1' }, 'Kategori', cat), h('label', { class: 'f', style: 'flex:1' }, 'Tag stasiun', st)),
+      h('p', { class: 'small muted', style: 'margin:0' }, p.station ? 'Stasiun saat ini: ' + p.station.name + ' (' + p.station.code + ').' : 'Belum ada tag stasiun.'),
+      err], [h('button', { class: 'btn ghost', type: 'button', onclick: () => d.close() }, 'Batal'), save]);
+    try {
+      const o = await cached('/posts/meta/options');
+      Object.entries(o.categories).forEach(([k, v]) => cat.append(h('option', { value: k, selected: k === p.category }, v)));
+    } catch { cat.append(h('option', { value: p.category }, p.category)); }
+    save.addEventListener('click', async () => {
+      save.disabled = true; err.textContent = '';
+      try {
+        const n = await send('PATCH', '/posts/' + p.id, { caption: cap.value, category: cat.value, station: st.value.trim() });
+        Object.assign(p, n); d.close(); toast('Postingan diperbarui'); draw(); onChange && onChange(p);
+      } catch (x) { err.textContent = x.message; save.disabled = false; }
+    });
     cap.focus();
   }
   draw(); return root;

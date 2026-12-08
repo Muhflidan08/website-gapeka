@@ -1,13 +1,13 @@
 import { api, send } from './api.js';
 import { h, toast } from './ui.js';
-export const state = { user: null, unread: 0, favs: { train: new Set(), station: new Set() } };
+export const state = { user: null, unread: 0, expired: false, favs: { train: new Set(), station: new Set() } };
 const emit = () => document.dispatchEvent(new CustomEvent('session'));
 export async function refresh() {
   try {
     const { user } = await api('/auth/me'); state.user = user;
     if (user) { const f = await api('/favorites/ids'); state.favs = { train: new Set(f.train), station: new Set(f.station) }; }
     else state.favs = { train: new Set(), station: new Set() };
-  } catch { state.user = null; }
+  } catch (e) { state.user = null; if (e && e.code === 'session_expired') state.expired = true; }
   await refreshUnread(false);
   emit();
 }

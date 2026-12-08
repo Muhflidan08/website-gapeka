@@ -23,7 +23,7 @@ const main = document.getElementById('main');
 const routes = [
   [/^\/?$/, 'home', home], [/^\/jadwal$/, 'jadwal', schedule], [/^\/kereta\/(.+)$/, 'jadwal', train],
   [/^\/stasiun$/, 'stasiun', stations], [/^\/favorit$/, 'favorit', favorites], [/^\/akun$/, 'akun', akun],
-  [/^\/komunitas$/, 'komunitas', community], [/^\/post\/(\d+)$/, 'komunitas', post], [/^\/u\/(.+)$/, 'komunitas', profile], [/^\/notifikasi$/, 'notifikasi', notifications], [/^\/admin$/, 'admin', admin],
+  [/^\/komunitas$/, 'komunitas', community], [/^\/post\/(\d+)$/, 'komunitas', post], [/^\/u\/(.+)$/, 'komunitas', profile], [/^\/@(.+)$/, 'komunitas', profile], [/^\/notifikasi$/, 'notifikasi', notifications], [/^\/admin$/, 'admin', admin],
   [/^\/tentang$/, 'tentang', tentang], [/^\/panduan$/, 'panduan', panduan],
   [/^\/masuk$/, 'masuk', loginView], [/^\/daftar$/, 'masuk', registerView], [/^\/lupa$/, 'masuk', forgotView], [/^\/reset$/, 'masuk', resetView], [/^\/stasiun\/(.+)$/, 'stasiun', station],
 ];
@@ -45,7 +45,16 @@ async function render() {
 }
 const ready = Promise.all([refresh(), loadVersions(api).catch(() => null)]);
 addEventListener('hashchange', render);
-ready.then(() => { initVersionSelect(); render(); });
+ready.then(() => {
+  initVersionSelect(); render();
+  // Booted with an expired cookie: tell the user why they are logged out.
+  if (state.expired) {
+    state.expired = false;
+    toast(SESSION_MSG);
+    const next = (location.hash.slice(1) || '/').split('?')[0];
+    if (!/^\/(masuk|daftar|lupa|reset)/.test(next)) location.hash = '#/masuk?next=' + encodeURIComponent(next);
+  }
+});
 
 // Replace any static [data-icon] markers in index.html with vector icons.
 hydrateIcons();
@@ -55,30 +64,55 @@ const slot = document.getElementById('user-slot');
 function drawUser() {
   clear(slot);
   if (!state.user) {
+    // Keep the primary "Masuk" CTA, and add a compact Menu dropdown so Tentang/Panduan
+    // stay reachable after they were removed from the horizontal navbar.
     slot.append(h('a', { class: 'login-link', href: '#/masuk?next=' + encodeURIComponent((location.hash.slice(1) || '/').split('?')[0]) },
       icon('user', { size: 16 }), h('span', {}, 'Masuk')));
+    const gs = h('summary', { 'aria-label': 'Menu situs', title: 'Menu' }, icon('menu', { size: 18 }), h('span', { class: 'user-name' }, 'Menu'));
+    const gd = h('details', { class: 'guest-menu' }, gs,
+      h('div', { class: 'user-menu' },
+        h('a', { href: '#/tentang' }, 'Tentang'),
+        h('a', { href: '#/panduan' }, 'Panduan')));
+    gd.addEventListener('click', (e) => { if (e.target.closest('a')) gd.open = false; });
+    slot.append(gd);
     return;
   }
   const summary = h('summary', { 'aria-label': 'Menu pengguna' }, icon('user', { size: 16 }), h('span', { class: 'user-name' }, state.user.display_name));
   const d = h('details', {}, summary,
-    h('div', { class: 'user-menu' }, h('a', { href: '#/u/' + encodeURIComponent(state.user.username) }, 'Profil saya'), h('a', { href: '#/akun' }, 'Pengaturan akun'), h('a', { href: '#/favorit' }, 'Favorit'), isAdmin() ? h('a', { href: '#/admin' }, 'Dashboard admin') : null,
+    h('div', { class: 'user-menu' },
+      h('a', { href: '#/u/' + encodeURIComponent(state.user.username) }, 'Profil saya'),
+      h('a', { href: '#/akun' }, 'Pengaturan akun'),
+      h('a', { href: '#/favorit' }, 'Favorit'),
+      h('a', { href: '#/panduan' }, 'Panduan'),
+      h('a', { href: '#/tentang' }, 'Tentang'),
+      isAdmin() ? h('a', { href: '#/admin' }, 'Dashboard admin') : null,
+      h('div', { class: 'user-menu-sep' }),
       h('button', { type: 'button', onclick: async () => { await logout(); location.hash = '#/'; } }, 'Keluar')));
   d.addEventListener('click', (e) => { if (e.target.closest('a')) d.open = false; });
   slot.append(d);
 }
 // session revoked server-side (logout elsewhere, disabled account, expiry): resync and send the user to login
 let reauth = false;
+const SESSION_MSG = 'Sesi Anda telah berakhir, silakan masuk kembali.';
 document.addEventListener('unauthorized', async () => {
   if (reauth || !state.user) return; reauth = true;
   const next = (location.hash.slice(1) || '/').split('?')[0];
-  await refresh(); toast('Sesi Anda berakhir. Silakan masuk kembali.'); location.hash = '#/masuk?next=' + encodeURIComponent(next); reauth = false;
+  await refresh(); state.expired = false; toast(SESSION_MSG); location.hash = '#/masuk?next=' + encodeURIComponent(next); reauth = false;
 });
 const bell = document.getElementById('bell'), bellN = document.getElementById('bell-n');
 function drawBell() { bell.hidden = !state.user; bellN.hidden = !state.unread; bellN.textContent = state.unread > 99 ? '99+' : String(state.unread); bell.setAttribute('aria-label', 'Notifikasi' + (state.unread ? ' (' + state.unread + ' belum dibaca)' : '')); }
 document.addEventListener('session', () => { drawUser(); drawBell(); });
 setInterval(() => { if (state.user && !document.hidden) refreshUnread(); }, 60000);
 addEventListener('hashchange', () => { if (!state.user) drawUser(); const d = slot.querySelector('details'); if (d) d.open = false; });
-document.addEventListener('click', (e) => { const d = slot.querySelector('details'); if (d && !d.contains(e.target)) d.open = false; });
+document.addEventListener('click', (e) => {
+  const d = slot.querySelector('details'); if (d && !d.contains(e.target)) d.open = false;
+  // Post "⋯" menus: only one open at a time, and a click elsewhere closes it.
+  document.querySelectorAll('details.more[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
+});
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('details.more[open]').forEach((m) => m.open = false);
+});
 
 // theme + menu
 const themeBtn = document.getElementById('theme');
@@ -144,11 +178,22 @@ const search = debounce(async () => {
   const q = qs.value.trim();
   if (q.length < 2) { close(); return; }
   try {
-    const r = await api('/autocomplete', { q });
+    const [r, people] = await Promise.all([
+      api('/autocomplete', { q: q.replace(/^@/, '') }),
+      api('/users/search', { q, limit: 4 }).catch(() => ({ items: [] })),
+    ]);
     clear(list);
+    if (people.items && people.items.length) {
+      list.append(h('h4', {}, 'Pengguna'));
+      people.items.forEach((u) => list.append(h('a', { href: '#/u/' + encodeURIComponent(u.username), role: 'option' }, u.display_name + ' ', h('small', {}, '@' + u.username))));
+    }
     if (r.trains.length) { list.append(h('h4', {}, 'Kereta api')); r.trains.forEach((t) => list.append(h('a', { href: trainHref(t.id), role: 'option' }, t.name + ' ', h('small', {}, '(' + t.no + ') ' + (t.relasi || ''))))); }
     if (r.stations.length) { list.append(h('h4', {}, 'Stasiun')); r.stations.forEach((s) => list.append(h('a', { href: stationHref(s.code), role: 'option' }, s.name + ' ', h('small', {}, '(' + s.code + ')')))); }
-    list.append(h('a', { href: '#/jadwal?q=' + encodeURIComponent(q), role: 'option' }, 'Lihat semua hasil untuk “' + q + '” →'));
+    // An @-prefixed query is a people lookup: send it to the Komunitas user tab instead of the schedule.
+    const allHref = q.startsWith('@') || (!r.trains.length && !r.stations.length && people.items && people.items.length)
+      ? '#/komunitas?tab=users&q=' + encodeURIComponent(q)
+      : '#/jadwal?q=' + encodeURIComponent(q);
+    list.append(h('a', { href: allHref, role: 'option' }, 'Lihat semua hasil untuk “' + q + '” →'));
     items = [...list.querySelectorAll('a')]; idx = -1; list.hidden = false; qs.setAttribute('aria-expanded', 'true');
   } catch { close(); }
 }, 250);

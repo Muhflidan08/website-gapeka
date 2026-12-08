@@ -3,10 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0 <25.0.0"
+  },
   "scripts": {
     "import": "node src/db/import.js",
     "start": "node src/index.js",
-    "test": "node test/smoke.js && node test/auth.js && node test/community.js && node test/data.js && node test/coords.js && node test/coords-admin.js",
+    "test": "node test/smoke.js && node test/auth.js && node test/community.js && node test/data.js && node test/coords.js && node test/coords-admin.js && node test/routes.js && node test/migrate.js && node test/versioning-migration.js",
     "create-admin": "node src/cli/create-admin.js",
     "coords": "node src/cli/coords.js"
   },

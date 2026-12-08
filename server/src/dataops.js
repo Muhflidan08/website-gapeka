@@ -107,15 +107,17 @@ function recomputeTrain(db, id) {
   const dep = (st.find((s) => s.dep) || {}).dep || null, arr = ([...st].reverse().find((s) => s.arr) || {}).arr || null;
   db.prepare('UPDATE trains SET dep=?, arr=?, origin_station=?, dest_station=?, n_stops=?, unmapped_stations=? WHERE id=?')
     .run(dep, arr, st[0] ? st[0].station_id : null, st.length ? st[st.length - 1].station_id : null, st.length, JSON.stringify([...new Set(st.filter((s) => !s.area).map((s) => s.code))].sort()), id);
+  const versionId = db.prepare('SELECT version_id FROM trains WHERE id=?').get(id)?.version_id || '2026';
   db.prepare('DELETE FROM train_areas WHERE train_id=?').run(id);
-  [...new Set(st.map((s) => s.area).filter(Boolean))].forEach((a) => db.prepare('INSERT OR IGNORE INTO train_areas VALUES (?,?)').run(id, a));
+  [...new Set(st.map((s) => s.area).filter(Boolean))].forEach((a) => db.prepare('INSERT OR IGNORE INTO train_areas (train_id,area,version_id) VALUES (?,?,?)').run(id, a, versionId));
 }
 const refreshStationFlags = (db) => db.prepare('UPDATE stations SET in_schedules = EXISTS(SELECT 1 FROM stops WHERE stops.station_id=stations.id)').run();
 
 function writeStops(db, trainId, stops) {
+  const versionId = db.prepare('SELECT version_id FROM trains WHERE id=?').get(trainId)?.version_id || '2026';
   db.prepare('DELETE FROM stops WHERE train_id=?').run(trainId);
-  const ins = db.prepare('INSERT INTO stops (train_id,seq,station_id,arr,day_arr,dep,day_dep,kind,note,raw,flags) VALUES (?,?,?,?,?,?,?,?,?,NULL,NULL)');
-  stops.forEach((s) => ins.run(trainId, s.seq, s.station_id, s.arr, s.day_arr, s.dep, s.day_dep, s.kind, s.note));
+  const ins = db.prepare('INSERT INTO stops (train_id,seq,station_id,arr,day_arr,dep,day_dep,kind,note,raw,flags,version_id) VALUES (?,?,?,?,?,?,?,?,?,NULL,NULL,?)');
+  stops.forEach((s) => ins.run(trainId, s.seq, s.station_id, s.arr, s.day_arr, s.dep, s.day_dep, s.kind, s.note, versionId));
 }
 function saveStation(db, actor, v, { source = 'manual', import_id = null } = {}) {
   const old = stationRow(db, v.code);
@@ -137,13 +139,14 @@ function saveTrain(db, actor, id, v, { source = 'manual', import_id = null, crea
   const old = trainRow(db, id);
   if (create && old) throw httpError(409, 'KA dengan ID ' + id + ' sudah ada.');
   if (!old) {
-    const cols = ['id', ...TRAIN_FIELDS];
-    db.prepare(`INSERT INTO trains (${cols.join(',')},n_stops,unmapped_stations,kelas_raw) VALUES (${cols.map(() => '?').join(',')},0,'[]',NULL)`).run(id, ...TRAIN_FIELDS.map((k) => v[k] ?? null));
+    const cols = ['id', ...TRAIN_FIELDS, 'version_id', 'legacy_train_id'];
+    db.prepare(`INSERT INTO trains (${cols.join(',')},n_stops,unmapped_stations,kelas_raw) VALUES (${cols.map(() => '?').join(',')},0,'[]',NULL)`).run(id, ...TRAIN_FIELDS.map((k) => v[k] ?? null), '2026', id);
     logChange(db, actor, { entity: 'train', entity_id: id, action: 'create', source, import_id, new_: trainRow(db, id) });
     return { action: 'create' };
   }
   const m = { ...old, ...v };
   db.prepare(`UPDATE trains SET ${TRAIN_FIELDS.map((k) => k + '=?').join(',')} WHERE id=?`).run(...TRAIN_FIELDS.map((k) => m[k] ?? null), id);
+  db.prepare(`UPDATE trains SET legacy_train_id = COALESCE(NULLIF(legacy_train_id,''), id), version_id = COALESCE(NULLIF(version_id,''), '2026') WHERE id=?`).run(id);
   logChange(db, actor, { entity: 'train', entity_id: id, action: 'update', source, import_id, old, new_: trainRow(db, id) });
   return { action: 'update' };
 }

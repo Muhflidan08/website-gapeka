@@ -1,4 +1,4 @@
-const assert = require('assert');
+﻿const assert = require('assert');
 const os = require('os'), fs = require('fs'), path = require('path');
 process.env.GAPEKA_UPLOADS = fs.mkdtempSync(path.join(os.tmpdir(), 'gapeka-up-'));
 const sharp = require('sharp');
@@ -37,7 +37,7 @@ const srv = app.listen(0, async () => {
     assert.deepEqual(p1.tags, ['foto', 'gambir', 'kai'], 'hashtags unique, lowercase'); assert.equal(p1.images.length, 2); assert.equal(p1.station.code, 'GMR'); assert(p1.station.name);
     assert.equal(p1.author.username, 'rina'); assert(p1.images[0].url.startsWith('/uploads/') && p1.images[0].url.endsWith('.webp'));
     const files = fs.readdirSync(UP); assert.equal(files.length, 2, 'two files stored');
-    const meta = await sharp(path.join(UP, files.find((f) => '/uploads/' + f === p1.images[1].url))).metadata();
+    const meta = await sharp(fs.readFileSync(path.join(UP, files.find((f) => '/uploads/' + f === p1.images[1].url)))).metadata();
     assert(!meta.exif, 'EXIF/GPS metadata stripped'); assert.equal(meta.format, 'webp');
     let r = await fetch(base + p1.images[0].url); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/webp'); assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
     assert(/default-src 'self'/.test((await fetch(base + '/')).headers.get('content-security-policy')), 'CSP set');
@@ -82,6 +82,58 @@ const srv = app.listen(0, async () => {
     [s, j] = await call(b, 'POST', '/api/notifications/read', { ids }); [s, j] = await call(a, 'GET', '/api/notifications/count'); assert.equal(j.unread, ids.length - 1, "cannot mark other user's notifications");
     [s, j] = await call(a, 'POST', '/api/notifications/read', { all: true }); assert.equal(j.unread, 0);
 
+    // ---- friendships (two-way, pending/accepted/rejected)
+    [s, j] = await call(c, 'GET', '/api/users/budi'); assert.equal(j.friend_status, 'none'); assert.equal(j.friends, 0);
+    [s] = await call(c, 'POST', '/api/friends/requests', { username: 'citra' }); assert.equal(s, 400, 'cannot friend self');
+    [s, j] = await call(c, 'POST', '/api/friends/requests', { username: 'budi' }); assert.equal(s, 200); assert.equal(j.friend_status, 'outgoing');
+    [s] = await call(c, 'POST', '/api/friends/requests', { username: 'budi' }); assert.equal(s, 409, 'duplicate request');
+    [s, j] = await call(b, 'GET', '/api/friends/requests?type=incoming'); assert.equal(j.total, 1); assert.equal(j.items[0].username, 'citra');
+    [s, j] = await call(c, 'GET', '/api/friends/requests?type=outgoing'); assert.equal(j.total, 1);
+    [s, j] = await call(c, 'GET', '/api/users/budi'); assert.equal(j.friend_status, 'outgoing');
+    [s, j] = await call(b, 'GET', '/api/notifications'); assert(j.items.some((n) => n.type === 'friend_request' && n.actor.username === 'citra'));
+    // only the addressee can accept
+    [s] = await call(c, 'POST', '/api/friends/requests/budi/accept'); assert.equal(s, 403);
+    [s, j] = await call(b, 'POST', '/api/friends/requests/citra/accept'); assert.equal(s, 200); assert.equal(j.friend_status, 'friends'); assert.equal(j.friends, 1);
+    [s, j] = await call(c, 'GET', '/api/users/budi'); assert.equal(j.friend_status, 'friends'); assert.equal(j.friends, 1);
+    [s, j] = await call(c, 'GET', '/api/notifications'); assert(j.items.some((n) => n.type === 'friend_accept' && n.actor.username === 'budi'));
+    [s, j] = await call(b, 'GET', '/api/users/budi/friends'); assert.equal(j.total, 1); assert.equal(j.items[0].username, 'citra');
+    [s, j] = await call(J(), 'GET', '/api/users/citra/friends'); assert.equal(j.items[0].friend_status, 'none', 'anonymous viewer has no relation');
+    [s] = await call(c, 'DELETE', '/api/friends/budi'); assert.equal(s, 200, 'unfriend either side');
+    [s, j] = await call(b, 'GET', '/api/users/budi/friends'); assert.equal(j.total, 0);
+    // rejected requests can be sent again later; cancel works from the sender
+    [s, j] = await call(c, 'POST', '/api/friends/requests', { username: 'budi' }); assert.equal(j.friend_status, 'outgoing');
+    [s, j] = await call(b, 'POST', '/api/friends/requests/citra/reject'); assert.equal(s, 200); assert.equal(j.friend_status, 'none');
+    [s, j] = await call(c, 'GET', '/api/users/budi'); assert.equal(j.friend_status, 'none');
+    [s, j] = await call(c, 'POST', '/api/friends/requests', { username: 'budi' }); assert.equal(j.friend_status, 'outgoing', 're-request after rejection');
+    [s] = await call(c, 'DELETE', '/api/friends/requests/budi'); assert.equal(s, 200, 'cancel outgoing');
+    [s, j] = await call(c, 'GET', '/api/users/budi'); assert.equal(j.friend_status, 'none');
+    // a reverse request while pending is an implicit accept
+    [s, j] = await call(c, 'POST', '/api/friends/requests', { username: 'budi' }); assert.equal(j.friend_status, 'outgoing');
+    [s, j] = await call(b, 'POST', '/api/friends/requests', { username: 'citra' }); assert.equal(s, 200); assert.equal(j.friend_status, 'friends');
+    [s, j] = await call(c, 'GET', '/api/users/budi'); assert.equal(j.friend_status, 'friends');
+    [s] = await call(c, 'DELETE', '/api/friends/budi');
+
+    // ---- user search & follow lists
+    [s, j] = await call(J(), 'GET', '/api/users/search?q=ri'); assert(j.items.some((u) => u.username === 'rina')); assert(!('email' in j.items[0]));
+    [s, j] = await call(J(), 'GET', '/api/users/search?q=%40bud'); assert.equal(j.items[0].username, 'budi', '@ prefix and case-insensitive');
+    [s, j] = await call(J(), 'GET', '/api/users/search?q=b'); assert.equal(j.total, 0, 'min length');
+    [s, j] = await call(J(), 'GET', '/api/users/search?q=%25'); assert.equal(j.total, 0, 'wildcards escaped');
+    [s, j] = await call(J(), 'GET', '/api/users/suggestions'); assert(j.items.length >= 1); assert(j.items.every((u) => !u.is_me)); assert(!('email' in j.items[0]));
+    [s, j] = await call(c, 'GET', '/api/users/suggestions'); assert(j.items.every((u) => u.username !== 'citra'), 'self excluded from suggestions');
+    [s, j] = await call(J(), 'GET', '/api/users/rina/followers'); assert.equal(j.total, 1); assert.equal(j.items[0].username, 'citra');
+    [s, j] = await call(J(), 'GET', '/api/users/citra/following'); assert.equal(j.items[0].username, 'rina');
+    [s, j] = await call(c, 'GET', '/api/users/citra/following'); assert.equal(j.items[0].is_following, true, 'viewer relation exposed');
+    // Both friend-list routes must exist and agree: the profile alias and the canonical users path.
+    const [, alias] = await call(J(), 'GET', '/api/friends/citra');
+    const [, canon] = await call(J(), 'GET', '/api/users/citra/friends');
+    assert.equal(alias.total, canon.total, '/api/friends/:username mirrors /api/users/:username/friends');
+    assert.equal((await call(J(), 'GET', '/api/friends/citra'))[0], 200, '/api/friends/:username alias works');
+    assert.equal((await call(J(), 'GET', '/api/users/citra/friends'))[0], 200);
+    [s, j] = await call(J(), 'GET', '/api/users/citra/followers'); assert.equal(s, 200); assert.equal(j.total, 0, 'empty list is a 200, not a 404');
+    [s, j] = await call(J(), 'GET', '/api/users/citra/friends?page=2&limit=1'); assert.equal(s, 200); assert.equal(j.items.length, 0); assert.equal(j.page, 2);
+    [s] = await call(J(), 'GET', '/api/users/ghost/friends'); assert.equal(s, 404, 'unknown user still 404s');
+    [s] = await call(J(), 'GET', '/api/friends/requests'); assert.equal(s, 401, 'request inbox requires a session');
+
     // ---- comments
     [s, j] = await call(b, 'POST', `/api/posts/${p1.id}/comments`, { body: 'Mantap fotonya!' }); assert.equal(s, 201); const c1 = j;
     [s, j] = await call(a, 'POST', `/api/posts/${p1.id}/comments`, { body: 'Terima kasih', parent_id: c1.id }); assert.equal(s, 201); const r1 = j; assert.equal(r1.parent_id, c1.id);
@@ -102,6 +154,11 @@ const srv = app.listen(0, async () => {
     [s] = await call(b, 'PATCH', `/api/posts/${p1.id}`, { caption: 'curi' }); assert.equal(s, 403);
     [s] = await call(b, 'DELETE', `/api/posts/${p1.id}`); assert.equal(s, 403);
     [s, j] = await call(a, 'PATCH', `/api/posts/${p1.id}`, { caption: 'Edit #baru', category: 'info' }); assert.equal(s, 200); assert.deepEqual(j.tags, ['baru']); assert.equal(j.edited, true); assert.equal(j.images.length, 2, 'images kept');
+    // The edit must be visible from every list the UI renders (feed + profile).
+    [s, j] = await call(J(), 'GET', '/api/posts?user=rina'); assert.equal(j.items[0].caption, 'Edit #baru'); assert.equal(j.items[0].category, 'info');
+    [s] = await call(a, 'PATCH', `/api/posts/${p1.id}`, { station: 'ZZZ' }); assert.equal(s, 400, 'unknown station rejected');
+    [s] = await call(a, 'PATCH', '/api/posts/999999', { caption: 'x' }); assert.equal(s, 404);
+    [s, j] = await call(b, 'GET', `/api/posts/${p1.id}`); assert.equal(s, 200); assert.equal(j.mine, false, 'edit does not hand ownership to the viewer');
 
     // ---- profile (public vs private)
     [s, j] = await call(a, 'PATCH', '/api/profile', { bio: 'Railfans Jakarta', gender: 'perempuan', birthplace: 'Bandung', birthdate: '1998-05-17', display_name: 'Rina K' }); assert.equal(s, 200); assert.equal(j.birthdate, '1998-05-17');
@@ -112,7 +169,7 @@ const srv = app.listen(0, async () => {
     [s] = await call(a, 'PATCH', '/api/profile', { gender: 'x' }); assert.equal(s, 400); [s] = await call(a, 'PATCH', '/api/profile', { username: 'budi' }); assert.equal(s, 409); [s] = await call(a, 'PATCH', '/api/profile', { username: 'a b' }); assert.equal(s, 400);
     const fa = new FormData(); fa.append('file', new Blob([await png(900, 300)], { type: 'image/png' }), 'av.png'); [s, j] = await call(a, 'POST', '/api/profile/avatar', fa); assert.equal(s, 200); const av1 = j.avatar;
     const fa2 = new FormData(); fa2.append('file', new Blob([await png(100, 100, '#00ff00')], { type: 'image/png' }), 'av.png'); [s, j] = await call(a, 'POST', '/api/profile/avatar', fa2); assert(!fs.existsSync(path.join(UP, av1.split('/').pop())), 'old avatar file removed');
-    assert.equal((await sharp(path.join(UP, j.avatar.split('/').pop())).metadata()).width, 100, 'avatar cover-resized (no enlargement)');
+    assert.equal((await sharp(fs.readFileSync(path.join(UP, j.avatar.split('/').pop()))).metadata()).width, 100, 'avatar cover-resized (no enlargement)');
     const bad = new FormData(); bad.append('file', new Blob([Buffer.from('nope')]), 'x.png'); [s] = await call(a, 'POST', '/api/profile/banner', bad); assert.equal(s, 400);
     [s, j] = await call(J(), 'GET', '/api/users/active'); assert(j.length >= 1); assert(!('email' in j[0]));
 
@@ -186,3 +243,4 @@ const srv = app.listen(0, async () => {
   } catch (e) { console.error('COMMUNITY FAIL', e); process.exitCode = 1; } finally { srv.close(); }
   async function idOf(u) { return appdb.prepare('SELECT id FROM users WHERE username=?').get(u).id; }
 });
+
