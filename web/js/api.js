@@ -1,7 +1,15 @@
+import { getVersion } from './version.js';
+const VERSIONED_PREFIXES = ['/stats', '/categories', '/classes', '/areas', '/autocomplete', '/trains', '/stations', '/versions'];
+function shouldVersion(path) { return VERSIONED_PREFIXES.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?')); }
 // Fetch API wrapper. All data comes from the backend JSON API.
 export async function api(path, params = {}, opts = {}) {
   const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== '' && v != null) qs.set(k, v);
+  const merged = { ...params };
+  if (shouldVersion(path) && (merged.version == null || merged.version === '')) {
+    const v = getVersion();
+    if (v) merged.version = v;
+  }
+  for (const [k, v] of Object.entries(merged)) if (v !== '' && v != null) qs.set(k, v);
   const url = '/api' + path + (qs.toString() ? '?' + qs : '');
   let res;
   try { res = await fetch(url, opts.method ? { method: opts.method, headers: { 'content-type': 'application/json', 'x-requested-with': 'gapeka' }, body: opts.body ? JSON.stringify(opts.body) : undefined } : undefined); } catch { throw new Error('Tidak dapat terhubung ke server.'); }
@@ -11,7 +19,13 @@ export async function api(path, params = {}, opts = {}) {
   return body;
 }
 const cache = new Map();
-export function cached(path) { if (!cache.has(path)) cache.set(path, api(path).catch((e) => { cache.delete(path); throw e; })); return cache.get(path); }
+export function cached(path, params = {}) {
+  const v = getVersion();
+  const key = path + '::' + v + '::' + JSON.stringify(params || {});
+  if (!cache.has(key)) cache.set(key, api(path, params).catch((e) => { cache.delete(key); throw e; }));
+  return cache.get(key);
+}
+export function clearApiCache() { cache.clear(); }
 export const send = (method, path, body) => api(path, {}, { method, body: body || {} });
 export async function upload(method, path, formData) {
   let res;

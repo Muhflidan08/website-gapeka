@@ -1,4 +1,5 @@
-import { api } from './api.js';
+import { api, clearApiCache } from './api.js';
+import { getVersion, setVersion, getVersionMeta, loadVersions } from './version.js';
 import { h, clear, debounce, setTitle, trainHref, stationHref, history_, toast } from './ui.js';
 import home from './views/home.js';
 import schedule from './views/schedule.js';
@@ -11,6 +12,8 @@ import community from './views/community.js';
 import post from './views/post.js';
 import profile from './views/profile.js';
 import notifications from './views/notifications.js';
+import tentang from './views/tentang.js';
+import panduan from './views/panduan.js';
 import admin from './views/admin.js';
 import { loginView, registerView, forgotView, resetView } from './views/auth.js';
 import { refresh, refreshUnread, logout, state, isAdmin } from './session.js';
@@ -20,6 +23,7 @@ const routes = [
   [/^\/?$/, 'home', home], [/^\/jadwal$/, 'jadwal', schedule], [/^\/kereta\/(.+)$/, 'jadwal', train],
   [/^\/stasiun$/, 'stasiun', stations], [/^\/favorit$/, 'favorit', favorites], [/^\/akun$/, 'akun', akun],
   [/^\/komunitas$/, 'komunitas', community], [/^\/post\/(\d+)$/, 'komunitas', post], [/^\/u\/(.+)$/, 'komunitas', profile], [/^\/notifikasi$/, 'notifikasi', notifications], [/^\/admin$/, 'admin', admin],
+  [/^\/tentang$/, 'tentang', tentang], [/^\/panduan$/, 'panduan', panduan],
   [/^\/masuk$/, 'masuk', loginView], [/^\/daftar$/, 'masuk', registerView], [/^\/lupa$/, 'masuk', forgotView], [/^\/reset$/, 'masuk', resetView], [/^\/stasiun\/(.+)$/, 'stasiun', station],
 ];
 let token = 0;
@@ -37,9 +41,9 @@ async function render() {
   try { await fn(main, m[1] ? decodeURIComponent(m[1]) : null, () => my === token); } catch (e) { if (my === token) { console.error(e); main.append(h('div', { class: 'wrap section' }, h('div', { class: 'error', role: 'alert' }, h('p', { text: e.message || 'Terjadi kesalahan.' })))); } }
   if (my === token) { window.scrollTo(0, 0); if (state.user) refreshUnread(); }
 }
-const ready = refresh();
+const ready = Promise.all([refresh(), loadVersions(api).catch(() => null)]);
 addEventListener('hashchange', render);
-ready.then(render);
+ready.then(() => { initVersionSelect(); render(); });
 
 // user menu (login link or dropdown)
 const slot = document.getElementById('user-slot');
@@ -67,14 +71,41 @@ addEventListener('hashchange', () => { if (!state.user) drawUser(); const d = sl
 document.addEventListener('click', (e) => { const d = slot.querySelector('details'); if (d && !d.contains(e.target)) d.open = false; });
 
 // theme + menu
-document.getElementById('theme').addEventListener('click', () => {
-  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const nxt = cur === 'dark' ? 'light' : 'dark';
+const themeBtn = document.getElementById('theme');
+const themeIcon = () => { const dark = document.documentElement.dataset.theme === 'dark'; themeBtn.textContent = dark ? '☀' : '☾'; themeBtn.setAttribute('aria-label', dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'); };
+themeIcon();
+themeBtn.addEventListener('click', () => {
+  const nxt = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = nxt;
   try { localStorage.setItem('theme', nxt); } catch { /* ignore */ }
+  themeIcon();
 });
 document.getElementById('burger').addEventListener('click', (e) => {
   const o = document.getElementById('menu').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(o));
+});
+// keyboard: Escape closes the mobile menu and returns focus to the toggle
+const burger = document.getElementById('burger');
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !document.getElementById('menu').classList.contains('open')) return;
+  document.getElementById('menu').classList.remove('open');
+  burger.setAttribute('aria-expanded', 'false');
+  burger.focus();
+});
+
+// version selector (read-only; default active version)
+const verSel = document.getElementById('ver-sel');
+function initVersionSelect() {
+  if (!verSel) return;
+  const meta = getVersionMeta();
+  clear(verSel);
+  meta.items.forEach((v) => verSel.append(h('option', { value: v.id, selected: v.id === getVersion() }, v.name || ('GAPEKA ' + v.id))));
+  if (!meta.items.length) verSel.append(h('option', { value: '2026', selected: true }, 'GAPEKA 2026'));
+}
+if (verSel) verSel.addEventListener('change', () => {
+  setVersion(verSel.value);
+  clearApiCache();
+  close();
+  render();
 });
 
 // quick search with autocomplete (keyboard accessible)

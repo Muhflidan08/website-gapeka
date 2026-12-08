@@ -9,7 +9,7 @@ export default async function notifications(main, _p, alive) {
   if (!state.user) { location.hash = '#/masuk?next=%2Fnotifikasi'; return; }
   const list = h('div', { class: 'list', 'aria-live': 'polite' }); let page = 1;
   const all = h('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { await send('POST', '/notifications/read', { all: true }); await refreshUnread(); load(); } }, 'Tandai semua dibaca');
-  put(main, h('div', { class: 'wrap', style: 'max-width:760px' }, h('div', { class: 'page-h row between' }, h('h1', { style: 'font-size:1.5rem;margin:0' }, 'Notifikasi'), all), list));
+  put(main, h('div', { class: 'wrap', style: 'max-width:760px' }, h('div', { class: 'page-h row between' }, h('h1', { style: 'margin:0' }, 'Notifikasi'), all), list));
   async function load() {
     clear(list); put(list, skeleton(4));
     try {

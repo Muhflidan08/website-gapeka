@@ -14,7 +14,7 @@ export default async function admin(main, _p, alive) {
   if (!isAdmin()) { put(main, h('div', { class: 'wrap section' }, h('div', { class: 'empty' }, h('h1', { text: '403' }), h('p', { text: 'Anda tidak memiliki akses ke halaman ini.' }), h('a', { class: 'btn', href: '#/' }, 'Ke Beranda')))); return; }
   const tab = TABS.some(([k]) => k === readQuery().tab) ? readQuery().tab : 'ringkasan';
   const body = h('div', { 'aria-live': 'polite' });
-  put(main, h('div', { class: 'wrap' }, h('div', { class: 'page-h' }, h('h1', { style: 'font-size:1.5rem' }, 'Dashboard Admin')),
+  put(main, h('div', { class: 'wrap' }, h('div', { class: 'page-h' }, h('h1', {}, 'Dashboard Admin')),
     h('nav', { class: 'adm-tabs', 'aria-label': 'Bagian admin' }, TABS.map(([k, l]) => h('a', { href: '#/admin?tab=' + k, 'aria-current': k === tab ? 'page' : null }, l))), body));
   const views = { ringkasan, laporan, postingan, komentar, pengguna, audit, data: (b, al) => import('./admin-data.js').then((m) => m.default(b, al)) };
   try { await views[tab](body, alive); } catch (e) { clear(body); put(body, errorBox(e, () => location.reload())); }

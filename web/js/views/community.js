@@ -16,7 +16,7 @@ export default async function community(main, _p, alive) {
   const tagBar = h('div', {});
   const drawTag = () => { clear(tagBar); if (st.tag) put(tagBar, h('span', { class: 'badge cat' }, '#' + st.tag + ' ', h('button', { class: 'pbtn', style: 'padding:0 .2rem', 'aria-label': 'Hapus filter hashtag', onclick: () => { st.tag = ''; st.page = 1; load(); } }, '×'))); };
   const drawComposer = () => { clear(compSlot); put(compSlot, composer(() => { st.feed = 'latest'; st.page = 1; tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === 'latest'))); load(); loadSide(); })); };
-  put(main, h('div', { class: 'wrap' }, h('div', { class: 'page-h' }, h('h1', { style: 'font-size:1.5rem' }, 'Komunitas Pecinta Kereta Api'), h('p', { class: 'muted small' }, 'Bagikan foto, tanya jadwal, dan berdiskusi dengan sesama pecinta kereta api.')),
+  put(main, h('div', { class: 'wrap' }, h('div', { class: 'page-h' }, h('h1', {}, 'Komunitas Pecinta Kereta Api'), h('p', { class: 'muted small' }, 'Bagikan foto, tanya jadwal, dan berdiskusi dengan sesama pecinta kereta api.')),
     h('div', { class: 'comm' }, h('div', {}, compSlot, tabs, h('div', { class: 'row wrap-r', style: 'margin:.8rem 0' }, h('div', { class: 'grow' }, q), cat), tagBar, feedEl), side)));
   drawComposer();
   let seq = 0;
@@ -26,7 +26,15 @@ export default async function community(main, _p, alive) {
     try {
       const r = await api('/posts', { feed: st.feed, q: st.q, category: st.category, tag: st.tag, page: st.page, limit: 10 });
       if (my !== seq || !alive()) return; clear(feedEl);
-      if (!r.items.length) { put(feedEl, empty(st.feed === 'following' ? 'Belum ada postingan. Ikuti pengguna lain dari halaman profil mereka.' : st.feed === 'saved' ? 'Belum ada postingan tersimpan.' : 'Belum ada postingan yang cocok.')); return; }
+      if (!r.items.length) {
+        const msg = st.feed === 'following' ? 'Belum ada postingan dari akun yang Anda ikuti.' : st.feed === 'saved' ? 'Belum ada postingan tersimpan.' : 'Belum ada postingan yang cocok dengan pencarian Anda.';
+        put(feedEl, h('div', { class: 'empty', style: 'padding:2.6rem 1.2rem' },
+          h('div', { style: 'width:52px;height:52px;border-radius:16px;display:grid;place-items:center;margin:0 auto .9rem;background:var(--primary-soft);color:var(--primary);font-size:1.4rem' }, '🚉'),
+          h('h3', { style: 'margin:0 0 .3rem' }, 'Belum ada postingan'),
+          h('p', { class: 'muted small', style: 'margin:0 0 1rem' }, msg),
+          st.feed === 'following' || st.feed === 'saved' ? null : h('a', { class: 'btn sm', href: '#/komunitas' }, 'Mulai diskusi')));
+        return;
+      }
       r.items.forEach((p) => { const c = postCard(p, { onDeleted: () => { c.remove(); loadSide(); } }); feedEl.append(c); });
       feedEl.append(pager(r, (n) => { st.page = n; load(); window.scrollTo(0, 0); }));
     } catch (e) { if (my === seq) { clear(feedEl); put(feedEl, errorBox(e, load)); } }

@@ -24,7 +24,7 @@ export default async function profile(main, username, alive) {
   head();
   clear(box); put(box, crumbs({ label: 'Beranda', href: '#/' }, { label: 'Komunitas', href: '#/komunitas' }, { label: '@' + u.username }),
     h('div', { class: 'pcard' }, h('div', { class: 'pbanner', style: u.banner ? "background-image:url('" + u.banner + "')" : '' }),
-      h('div', { class: 'pinfo' }, avatar(u, 'lg'), h('div', { class: 'txt' }, h('h1', { style: 'margin:.3rem 0 0;font-size:1.5rem' }, u.display_name, ' ', u.role === 'admin' ? h('span', { class: 'badge ok' }, 'Admin') : null), h('div', { class: 'muted small' }, '@' + u.username + ' · bergabung ' + new Date(u.joined_at.replace(' ', 'T') + 'Z').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })), u.bio ? h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.6rem 0 0' }, u.bio) : null, stats),
+      h('div', { class: 'pinfo' }, avatar(u, 'lg'), h('div', { class: 'txt' }, h('h1', { style: 'margin:.3rem 0 0' }, u.display_name, ' ', u.role === 'admin' ? h('span', { class: 'badge ok' }, 'Admin') : null), h('div', { class: 'muted small' }, '@' + u.username + ' · bergabung ' + new Date(u.joined_at.replace(' ', 'T') + 'Z').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })), u.bio ? h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.6rem 0 0' }, u.bio) : null, stats),
         u.is_me ? h('a', { class: 'btn ghost', href: '#/akun' }, 'Edit profil') : fol)),
     h('h2', {}, 'Postingan'), posts);
   load();

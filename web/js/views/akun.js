@@ -41,7 +41,7 @@ export default async function akun(main, _p, alive) {
       put(reports, pager(r, (p) => { rp = p; loadReports(); }));
     } catch (x) { clear(reports); put(reports, h('p', { class: 'ferr' }, x.message)); }
   }
-  clear(box); put(box, h('div', { class: 'page-h row between' }, h('h1', { style: 'font-size:1.5rem;margin:0' }, 'Akun saya'), h('a', { class: 'btn ghost sm', href: profileHref(u.username) }, 'Lihat profil publik')),
+  clear(box); put(box, h('div', { class: 'page-h row between' }, h('h1', { style: 'margin:0' }, 'Akun saya'), h('a', { class: 'btn ghost sm', href: profileHref(u.username) }, 'Lihat profil publik')),
     h('div', { class: 'grid g3' },
       h('div', { class: 'card' }, h('h2', {}, 'Profil'), h('p', { class: 'small muted' }, u.email + (u.role === 'admin' ? ' · admin' : '')), fp),
       h('div', { class: 'card', style: 'display:grid;gap:1rem;align-content:start' }, h('h2', { style: 'margin:0' }, 'Foto'), imgBox('avatar', 'Foto profil', 'JPEG/PNG/WebP/GIF, maks. 8 MB. Metadata (termasuk lokasi) dihapus otomatis.'), imgBox('banner', 'Foto sampul', 'Rasio lebar; akan dipotong otomatis.')),

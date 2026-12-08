@@ -20,7 +20,7 @@ function form({ title, intro, fields, submit, onSubmit, footer }) {
     catch (err) { msg.textContent = err.message; if (err.field && inputs[err.field]) { inputs[err.field].setAttribute('aria-invalid', 'true'); inputs[err.field].focus(); } }
     finally { btn.disabled = false; btn.textContent = submit; }
   } }, rows, msg, btn);
-  return h('div', { class: 'wrap' }, h('div', { class: 'card formcard' }, h('h1', { style: 'font-size:1.5rem' }, title), intro ? h('p', { class: 'muted small' }, intro) : null, el, footer ? h('p', { class: 'small', style: 'margin-top:1rem' }, footer) : null));
+  return h('div', { class: 'wrap' }, h('div', { class: 'card formcard' }, h('h1', {}, title), intro ? h('p', { class: 'muted small' }, intro) : null, el, footer ? h('p', { class: 'small', style: 'margin-top:1rem' }, footer) : null));
 }
 const safeNext = (n) => (n && n.startsWith('/') && !n.startsWith('//') ? n : '/');
 const go = (n) => { location.hash = '#' + safeNext(n); };

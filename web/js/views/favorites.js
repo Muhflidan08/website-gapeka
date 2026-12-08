@@ -4,8 +4,8 @@ import { state, favButton } from '../session.js';
 export default async function favorites(main, _p, alive) {
   setTitle('Favorit');
   const box = h('div', { class: 'wrap' }); main.append(box);
-  if (!state.user) { put(box, h('div', { class: 'card formcard', style: 'text-align:center' }, h('h1', { style: 'font-size:1.4rem' }, 'Favorit'), h('p', { class: 'muted' }, 'Fitur favorit membutuhkan akun. Masuk untuk menyimpan KA dan stasiun yang sering Anda cari.'), h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn', href: '#/masuk?next=%2Ffavorit' }, 'Masuk'), h('a', { class: 'btn ghost', href: '#/daftar?next=%2Ffavorit' }, 'Daftar')))); return; }
-  put(box, h('div', { class: 'page-h' }, h('h1', { style: 'font-size:1.5rem' }, 'Favorit saya')), skeleton(3));
+  if (!state.user) { put(box, h('div', { class: 'card formcard', style: 'text-align:center' }, h('h1', {}, 'Favorit'), h('p', { class: 'muted' }, 'Fitur favorit membutuhkan akun. Masuk untuk menyimpan KA dan stasiun yang sering Anda cari.'), h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn', href: '#/masuk?next=%2Ffavorit' }, 'Masuk'), h('a', { class: 'btn ghost', href: '#/daftar?next=%2Ffavorit' }, 'Daftar')))); return; }
+  put(box, h('div', { class: 'page-h' }, h('h1', {}, 'Favorit saya'), h('p', {}, 'KA dan stasiun yang Anda simpan untuk akses cepat.')), skeleton(3));
   let data; try { data = await api('/favorites'); } catch (e) { clear(box).append(errorBox(e, () => location.reload())); return; }
   if (!alive()) return;
   const pane = h('div', {}); let tab = 'kereta';
@@ -17,5 +17,5 @@ export default async function favorites(main, _p, alive) {
     pane.append(h('div', { class: 'list' }, rows.map(tab === 'kereta' ? trainRow : stRow)));
   };
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, [['kereta', 'Kereta api (' + data.trains.length + ')'], ['stasiun', 'Stasiun (' + data.stations.length + ')']].map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(k === tab), 'data-k': k, onclick: (e) => { tab = k; tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b === e.currentTarget))); show(); } }, l)));
-  clear(box); put(box, h('div', { class: 'page-h' }, h('h1', { style: 'font-size:1.5rem' }, 'Favorit saya')), tabs, pane); show();
+  clear(box); put(box, h('div', { class: 'page-h' }, h('h1', {}, 'Favorit saya'), h('p', {}, 'KA dan stasiun yang Anda simpan untuk akses cepat.')), tabs, pane); show();
 }

@@ -1,8 +1,8 @@
 import { api } from '../api.js';
 import { favButton } from '../session.js';
-import { h, clear, put, setTitle, skeleton, errorBox, crumbs, trainChips, time, timeText, dwell, stationHref, REGION } from '../ui.js';
+import { h, clear, put, setTitle, skeleton, errorBox, crumbs, time, timeText, dwell, stationHref, REGION, CAT } from '../ui.js';
 export default async function train(main, id, alive) {
-  const box = h('div', { class: 'wrap' }); main.append(box); box.append(skeleton(4));
+  const box = h('div', { class: 'wrap min-h' }); main.append(box); box.append(skeleton(4));
   let t; try { t = await api('/trains/' + encodeURIComponent(id)); } catch (e) { clear(box).append(h('div', { class: 'section' }, e.status === 404 ? h('div', { class: 'empty' }, h('h1', { text: 'KA tidak ditemukan' }), h('a', { class: 'btn', href: '#/jadwal' }, 'Ke daftar jadwal')) : errorBox(e))); return; }
   if (!alive()) return;
   setTitle('KA ' + t.no + ' ' + t.name);
@@ -19,12 +19,12 @@ export default async function train(main, id, alive) {
     ['Jarak', t.km ? t.km + ' km' : 'Tidak tercantum'], ['Status', t.facultative ? 'Fakultatif' : 'Reguler'], ['Stasiun berhenti', t.stop_count + ' dari ' + t.stops.length + ' tercantum'],
     ['Sumber', t.source + ' (' + (REGION[t.region_doc] || t.region_doc) + ')'],
   ].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
-  const table = h('div', { class: 'tw' }, h('table', {}, h('caption', { class: 'sr', style: 'position:absolute;left:-999px' }, 'Jadwal stasiun KA ' + t.no),
+  const table = h('div', { class: 'tw' }, h('table', {}, h('caption', { class: 'sr' }, 'Jadwal stasiun KA ' + t.no),
     h('thead', {}, h('tr', {}, ['No', 'Stasiun', 'Datang', 'Berangkat', 'Keterangan'].map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', {}, t.stops.map((s) => {
       const cells = s.kind === 'pass' ? [h('td', { class: 't', colspan: 2 }, 'Lintas ', s.dep || s.arr ? time(s.dep || s.arr, s.day_dep ?? s.day_arr) : 'jam tidak tercantum')]
         : [h('td', { class: 't' }, time(s.arr, s.day_arr)), h('td', { class: 't' }, time(s.dep, s.day_dep))];
-      return h('tr', { class: s.kind === 'pass' ? 'pass' : '' }, h('td', {}, String(s.seq)), h('td', {}, h('a', { href: stationHref(s.code) }, s.name || s.code), h('span', { class: 'muted small' }, ' ' + s.code), s.area ? h('span', { class: 'badge area', style: 'margin-left:.4rem' }, s.area) : null), cells, h('td', {}, keterangan(s), s.note ? h('div', { class: 'small muted' }, s.note) : null));
+      return h('tr', { class: s.kind === 'pass' ? 'pass' : '' }, h('td', { class: 'muted small' }, String(s.seq)), h('td', {}, h('a', { href: stationHref(s.code) }, s.name || s.code), h('span', { class: 'muted small' }, ' ' + s.code), s.area ? h('span', { class: 'badge area', style: 'margin-left:.4rem' }, s.area) : null), cells, h('td', {}, keterangan(s), s.note ? h('div', { class: 'small muted' }, s.note) : null));
     }))));
   const route = h('ol', { class: 'route' }, t.stops.map((s) => h('li', { class: s.kind === 'pass' ? 'pass' : s.kind === 'stop_unscheduled' ? 'u' : s.kind },
     h('span', { class: 'tm' }, s.kind === 'pass' ? 'lintas ' + timeText(s.dep || s.arr, s.day_dep ?? s.day_arr) : s.arr && s.dep && s.arr !== s.dep ? s.arr + '–' + s.dep : timeText(s.dep || s.arr, s.day_dep ?? s.day_arr)),
@@ -33,12 +33,23 @@ export default async function train(main, id, alive) {
   const pane = h('div', {}); const tabs = h('div', { class: 'tabs', role: 'tablist' });
   const show = (k) => { clear(pane).append(panes[k]); tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === k))); };
   [['tabel', 'Tabel jadwal'], ['rute', 'Visualisasi rute']].forEach(([k, l]) => tabs.append(h('button', { role: 'tab', 'data-k': k, onclick: () => show(k) }, l)));
+  const head = h('div', { class: 'card', style: 'margin-top:1rem' },
+    h('div', { class: 'row between' },
+      h('div', { style: 'min-width:0' },
+        h('div', { class: 'chips', style: 'margin-bottom:.4rem' }, h('span', { class: 'badge cat' }, CAT[t.category] || t.category), t.class ? h('span', { class: 'badge' }, t.class) : null, t.facultative ? h('span', { class: 'badge fak' }, 'Fakultatif') : null),
+        h('h1', { style: 'margin:0;font-size:1.7rem' }, t.name, ' ', h('span', { class: 'muted', style: 'font-size:1.1rem' }, '(' + t.no + ')')),
+        h('p', { class: 'muted small', style: 'margin:.35rem 0 0' }, t.origin_name + ' → ' + t.dest_name)),
+      h('div', { class: 'row' }, favButton('train', t.id, { inline: true, name: t.name }), h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/jadwal') }, '← Kembali'))),
+    h('div', { class: 'row', style: 'gap:1.6rem;margin-top:1.1rem;padding-top:1.1rem;border-top:1px solid var(--border)' },
+      h('div', {}, h('div', { class: 'small muted' }, 'Berangkat'), h('div', { class: 'stat-mini' }, t.dep || '–')),
+      h('div', {}, h('div', { class: 'small muted' }, 'Tiba'), h('div', { class: 'stat-mini' }, t.arr || '–')),
+      h('div', {}, h('div', { class: 'small muted' }, 'Jarak'), h('div', { class: 'stat-mini' }, t.km ? t.km + ' km' : '–')),
+      h('div', {}, h('div', { class: 'small muted' }, 'Stasiun berhenti'), h('div', { class: 'stat-mini' }, String(t.stop_count)))),
+    h('div', { style: 'margin-top:1.2rem;padding-top:1.1rem;border-top:1px solid var(--border)' }, info,
+      t.areas.length ? h('div', { style: 'margin-top:1rem' }, h('span', { class: 'small muted' }, 'Wilayah dilalui: '), h('span', { class: 'chips', style: 'display:inline-flex' }, t.areas.map((a) => h('span', { class: 'badge area', title: a.name }, a.name)))) : null));
   put(clear(box),
     crumbs({ label: 'Beranda', href: '#/' }, { label: 'Jadwal', href: '#/jadwal' }, { label: 'KA ' + t.no + ' ' + t.name }),
-    h('div', { class: 'row between' }, h('div', {}, h('h1', { style: 'margin:0' }, t.name + ' ', h('span', { class: 'muted' }, '(' + t.no + ')')), h('div', { style: 'margin:.4rem 0' }, trainChips(t))),
-      h('div', { class: 'row' }, favButton('train', t.id, { inline: true, name: t.name }), h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/jadwal') }, '← Kembali'))),
-    h('div', { class: 'card', style: 'margin-top:1rem' }, info,
-      t.areas.length ? h('div', { style: 'margin-top:.8rem' }, h('span', { class: 'small muted' }, 'Wilayah dilalui: '), h('span', { class: 'chips', style: 'display:inline-flex' }, t.areas.map((a) => h('span', { class: 'badge area', title: a.name }, a.name)))) : null),
+    head,
     t.unmapped_stations.length ? h('p', { class: 'small muted' }, t.unmapped_stations.length + ' stasiun pada rute ini belum memiliki informasi wilayah, sehingga daftar wilayah di atas bisa belum lengkap.') : null,
     t.category === 'dinas' ? h('div', { class: 'note' }, 'KA dinas hanya memuat stasiun awal dan akhir sesuai sumber.') : null,
     !hasTimes ? h('div', { class: 'note' }, 'Sumber tidak mencantumkan jam per stasiun untuk KA ini.') : null,
