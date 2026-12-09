@@ -1,6 +1,7 @@
 const express = require('express');
-const { hashPassword, verifyPassword, sha256, newToken, requireAuth } = require('../auth');
+const { hashPassword, verifyPassword, sha256, newToken, requireAuth, issueVerify, findVerify, verifyCooldown } = require('../auth');
 const { audit } = require('../appdb');
+const { url } = require('../uploads');
 const { limiter } = require('../ratelimit');
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const USER = /^[A-Za-z0-9_]{3,24}$/;
@@ -8,7 +9,7 @@ const bad = (res, msg, field) => res.status(400).json({ error: msg, field });
 const str = (v) => (typeof v === 'string' ? v : '');
 function validPassword(pw) { return pw.length >= 8 && pw.length <= 128 && /[A-Za-z]/.test(pw) && /\d/.test(pw); }
 const PW_MSG = 'Kata sandi minimal 8 karakter dan mengandung huruf dan angka.';
-const publicUser = (u) => ({ id: u.id, username: u.username, display_name: u.display_name, email: u.email, role: u.role });
+const publicUser = (u) => ({ id: u.id, username: u.username, display_name: u.display_name, email: u.email, email_verified: !!u.email_verified_at, role: u.role, avatar: url(u.avatar) });
 let DUMMY = null;
 
 module.exports = (appdb, sess, mailer) => {
@@ -30,7 +31,11 @@ module.exports = (appdb, sess, mailer) => {
     const info = appdb.prepare('INSERT INTO users (email,username,display_name,password_hash) VALUES (?,?,?,?)').run(email, username, name, await hashPassword(pw));
     audit(appdb, info.lastInsertRowid, 'register', username);
     sess.create(res, info.lastInsertRowid, req.get('user-agent'));
-    res.status(201).json({ user: { id: Number(info.lastInsertRowid), username, display_name: name, email, role: 'user' } });
+    // Verification is soft: the account is usable now, and a link is sent once. A mail failure must
+    // not fail registration, so it is only logged — the user can resend from the account page.
+    const row = { id: Number(info.lastInsertRowid), email, username, display_name: name };
+    try { await mailer.sendVerify(row, issueVerify(appdb, row)); } catch (e) { console.error('mailer error', e.message); }
+    res.status(201).json({ user: { id: Number(info.lastInsertRowid), username, display_name: name, email, email_verified: false, role: 'user' } });
   });
 
   r.post('/login', loginIp, loginId, async (req, res) => {
@@ -44,6 +49,8 @@ module.exports = (appdb, sess, mailer) => {
     appdb.prepare("UPDATE users SET last_login_at=datetime('now') WHERE id=?").run(u.id);
     audit(appdb, u.id, 'login', u.username);
     sess.create(res, u.id, req.get('user-agent'));
+    // Login answers with the same shape as GET /me (including the resolved avatar URL) so the navbar
+    // and composer show the photo immediately instead of waiting for a refresh.
     res.json({ user: publicUser(u) });
   });
 
@@ -51,7 +58,36 @@ module.exports = (appdb, sess, mailer) => {
   r.post('/logout-all', requireAuth, (req, res) => { sess.destroyAll(req.user.id); sess.destroy(req, res); res.json({ ok: true }); });
   r.get('/me', (req, res) => {
     if (!req.user && req.sessionExpired) return res.status(401).json({ error: 'Sesi Anda telah berakhir, silakan masuk kembali.', code: 'session_expired' });
-    res.json({ user: req.user });
+    if (!req.user) return res.json({ user: null });
+    // email_verified lives only in this per-owner payload (not in the session row the middleware caches).
+    const row = appdb.prepare('SELECT email_verified_at FROM users WHERE id=?').get(req.user.id);
+    res.json({ user: { ...req.user, email_verified: !!(row && row.email_verified_at) } });
+  });
+  // Resend the verification link. Both responses are 202 with the same shape: asking about an
+  // address reveals nothing, and the cooldown is reported as retry_after.
+  r.post('/verify/resend', requireAuth, forgotLimit, async (req, res) => {
+    const u = appdb.prepare('SELECT id,email,username,display_name,email_verified_at FROM users WHERE id=?').get(req.user.id);
+    if (u.email_verified_at) return res.status(409).json({ error: 'Email Anda sudah terverifikasi.', field: 'email' });
+    const wait = verifyCooldown(appdb, u.id);
+    if (wait > 0) return res.status(429).json({ error: 'Tunggu ' + Math.ceil(wait / 1000) + ' detik sebelum meminta tautan lagi.', retry_after: Math.ceil(wait / 1000) });
+    try { await mailer.sendVerify(u, issueVerify(appdb, u)); audit(appdb, u.id, 'email_verify_sent', u.username); }
+    catch (e) { console.error('mailer error', e.message); return res.status(502).json({ error: 'Email verifikasi gagal dikirim. Coba lagi beberapa saat lagi.' }); }
+    res.status(202).json({ ok: true, message: 'Tautan verifikasi telah dikirim ke ' + u.email + '.' });
+  });
+  // Confirms the address recorded on the link and only if it still matches the account's email.
+  r.post('/verify', loginIp, (req, res) => {
+    const row = findVerify(appdb, str(req.body.token));
+    if (!row) return res.status(400).json({ error: 'Tautan verifikasi tidak valid atau sudah kedaluwarsa. Minta tautan baru dari halaman Akun.' });
+    const u = appdb.prepare('SELECT id,email,username,email_verified_at FROM users WHERE id=?').get(row.user_id);
+    if (!u || u.email !== row.email) return res.status(400).json({ error: 'Email akun sudah berubah. Minta tautan verifikasi baru dari halaman Akun.' });
+    if (!u.email_verified_at) {
+      appdb.transaction(() => {
+        appdb.prepare('UPDATE email_verifications SET used=1 WHERE user_id=?').run(u.id);
+        appdb.prepare("UPDATE users SET email_verified_at=datetime('now') WHERE id=?").run(u.id);
+      })();
+      audit(appdb, u.id, 'email_verified', u.username);
+    }
+    res.json({ ok: true, email_verified: true, user: { id: u.id, email: u.email, username: u.username } });
   });
   r.get('/session', requireAuth, (req, res) => {
     const info = sess.info(req);

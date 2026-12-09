@@ -98,8 +98,18 @@ function logChange(db, actor, { entity, entity_id, action, source = 'manual', im
     .run(actor ? actor.id : null, actor ? actor.username : null, entity, String(entity_id), action, source, import_id, old ? JSON.stringify(old) : null, new_ ? JSON.stringify(new_) : null);
 }
 const stationRow = (db, code) => db.prepare('SELECT code,name,area,island,kab_kota,provinsi,lat,lon FROM stations WHERE code=? COLLATE NOCASE').get(code);
-const trainRow = (db, id) => { const t = db.prepare(`SELECT id,${TRAIN_FIELDS.join(',')} FROM trains WHERE id=?`).get(id); if (t) t.facultative = t.facultative ? 1 : 0; return t; };
-const stopsOf = (db, id) => db.prepare('SELECT s.seq, st.code, s.arr, s.dep, s.kind, s.note FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.train_id=? ORDER BY s.seq').all(id);
+// `version` is optional: train ids are globally unique today, but scoping the lookup by version keeps
+// callers honest once a version can own its own copy of a train (legacy_train_id links the copies).
+const trainRow = (db, id, version = null) => {
+  const t = version
+    ? db.prepare(`SELECT id,${TRAIN_FIELDS.join(',')},version_id FROM trains WHERE id=? AND version_id=?`).get(id, version)
+    : db.prepare(`SELECT id,${TRAIN_FIELDS.join(',')},version_id FROM trains WHERE id=?`).get(id);
+  if (t) t.facultative = t.facultative ? 1 : 0;
+  return t;
+};
+const stopsOf = (db, id, version = null) => (version
+  ? db.prepare('SELECT s.seq, st.code, s.arr, s.dep, s.kind, s.note FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.train_id=? AND s.version_id=? ORDER BY s.seq').all(id, version)
+  : db.prepare('SELECT s.seq, st.code, s.arr, s.dep, s.kind, s.note FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.train_id=? ORDER BY s.seq').all(id));
 
 // Recompute everything that is derived from a train's schedule.
 function recomputeTrain(db, id) {
@@ -135,12 +145,12 @@ function saveStation(db, actor, v, { source = 'manual', import_id = null } = {})
   logChange(db, actor, { entity: 'station', entity_id: old.code, action: 'update', source, import_id, old, new_: now });
   return { action: 'update' };
 }
-function saveTrain(db, actor, id, v, { source = 'manual', import_id = null, create = false } = {}) {
+function saveTrain(db, actor, id, v, { source = 'manual', import_id = null, create = false, version = null } = {}) {
   const old = trainRow(db, id);
   if (create && old) throw httpError(409, 'KA dengan ID ' + id + ' sudah ada.');
   if (!old) {
     const cols = ['id', ...TRAIN_FIELDS, 'version_id', 'legacy_train_id'];
-    db.prepare(`INSERT INTO trains (${cols.join(',')},n_stops,unmapped_stations,kelas_raw) VALUES (${cols.map(() => '?').join(',')},0,'[]',NULL)`).run(id, ...TRAIN_FIELDS.map((k) => v[k] ?? null), '2026', id);
+    db.prepare(`INSERT INTO trains (${cols.join(',')},n_stops,unmapped_stations,kelas_raw) VALUES (${cols.map(() => '?').join(',')},0,'[]',NULL)`).run(id, ...TRAIN_FIELDS.map((k) => v[k] ?? null), version || '2026', id);
     logChange(db, actor, { entity: 'train', entity_id: id, action: 'create', source, import_id, new_: trainRow(db, id) });
     return { action: 'create' };
   }

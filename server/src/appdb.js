@@ -30,6 +30,16 @@ CREATE TABLE IF NOT EXISTS password_resets (
   expires_at INTEGER NOT NULL,
   used INTEGER NOT NULL DEFAULT 0
 );
+-- Email verification links (soft verification: the account works before and after confirming).
+CREATE TABLE IF NOT EXISTS email_verifications (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  sent_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_verify_user ON email_verifications(user_id, email);
 CREATE TABLE IF NOT EXISTS favorites (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('train','station')),
@@ -133,7 +143,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 `;
 // columns added after the first release (CREATE TABLE IF NOT EXISTS does not alter existing tables)
-const USER_COLS = { bio: 'TEXT', gender: 'TEXT', birthplace: 'TEXT', birthdate: 'TEXT', avatar: 'TEXT', banner: 'TEXT', disabled_reason: 'TEXT' };
+const USER_COLS = { bio: 'TEXT', gender: 'TEXT', birthplace: 'TEXT', birthdate: 'TEXT', avatar: 'TEXT', banner: 'TEXT', disabled_reason: 'TEXT', email_verified_at: 'TEXT' };
 function migrate(db) {
   const have = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
   for (const [c, t] of Object.entries(USER_COLS)) if (!have.has(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${t}`);

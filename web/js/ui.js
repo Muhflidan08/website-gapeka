@@ -54,3 +54,11 @@ export function trainChips(t) {
 export function readQuery() { const i = location.hash.indexOf('?'); return Object.fromEntries(new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1))); }
 export function writeQuery(path, q) { const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== '' && v != null)); history.replaceState(null, '', '#' + path + (qs.toString() ? '?' + qs : '')); }
 export const history_ = { get() { try { return JSON.parse(localStorage.getItem('searches') || '[]'); } catch { return []; } }, add(q) { q = q.trim(); if (!q) return; try { const l = [q, ...this.get().filter((x) => x !== q)].slice(0, 8); localStorage.setItem('searches', JSON.stringify(l)); } catch { /* storage unavailable */ } } };
+// Dismissible notice shown once per key (persisted in localStorage). Returns the element, or null
+// when the user has already dismissed this key.
+export function dismissable(key, text, href) {
+  try { if (localStorage.getItem('notice:' + key) === '1') return null; } catch { /* storage unavailable: always show */ }
+  const b = h('div', { class: 'notice', role: 'status' }, h('span', {}, text, href ? ' ' : null, href ? h('a', { href }, 'Atur di Akun →') : null),
+    h('button', { class: 'btn ghost sm', type: 'button', 'aria-label': 'Tutup pemberitahuan', onclick: () => { try { localStorage.setItem('notice:' + key, '1'); } catch { /* ignore */ } b.remove(); } }, 'Tutup'));
+  return b;
+}

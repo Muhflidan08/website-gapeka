@@ -1,3 +1,5 @@
+require('./env').load();
+
 const { createApp } = require('./app');
 const { version } = require('../package.json');
 const port = process.env.PORT || 3000;

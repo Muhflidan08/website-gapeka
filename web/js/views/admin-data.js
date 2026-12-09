@@ -3,19 +3,39 @@ import { api, send, upload } from '../api.js';
 import { h, put, clear, debounce, toast, skeleton, empty, errorBox, pager, readQuery } from '../ui.js';
 import { modal, confirmDialog, promptDialog, fullDate } from '../social.js';
 const D = '/admin/data';
-const SUBS = [['kereta', 'Kereta & jadwal'], ['stasiun', 'Stasiun'], ['koordinat', 'Koordinat'], ['kategori', 'Kategori'], ['impor', 'Impor / Ekspor'], ['riwayat', 'Riwayat']];
-let OPTS = null; const opts = async () => OPTS || (OPTS = await api(D + '/options'));
-const link = (sub, extra = '') => '#/admin?tab=data&sub=' + sub + extra;
+const SUBS = [['kereta', 'Kereta & jadwal'], ['stasiun', 'Stasiun'], ['koordinat', 'Koordinat'], ['kategori', 'Kategori'], ['impor', 'Impor / Ekspor'], ['riwayat', 'Riwayat'], ['versi', 'Versi GAPEKA']];
+// All data screens are bound to one version. Kept in the hash so links/refresh stay put.
+let CUR_VERSION = '';
+let OPTS = null, OPTS_VER = null;
+const opts = async () => (OPTS && OPTS_VER === CUR_VERSION ? OPTS : (OPTS = await api(D + '/options', { version: CUR_VERSION }), OPTS_VER = CUR_VERSION, OPTS));
+const link = (sub, extra = '') => '#/admin?tab=data&sub=' + sub + (CUR_VERSION ? '&version=' + encodeURIComponent(CUR_VERSION) : '') + extra;
 const ACTION = { create: 'Baru', update: 'Diperbarui', unchanged: 'Tidak berubah', skip_duplicate: 'Dilewati (sudah ada)', error: 'Gagal' };
+const VSTATUS = { draft: ['Draf', 'fak'], active: ['Aktif', 'ok'], archived: ['Arsip', 'st-ditolak'] };
 
 export default async function data(body, alive) {
   const q = readQuery(); const sub = SUBS.some(([k]) => k === q.sub) ? q.sub : 'kereta';
+  CUR_VERSION = q.version ? String(q.version) : '';
   const out = h('div', {});
-  clear(body); put(body, h('nav', { class: 'adm-tabs', style: 'margin-top:0', 'aria-label': 'Bagian data' }, SUBS.map(([k, l]) => h('a', { href: link(k), 'aria-current': k === sub ? 'page' : null }, l))), out);
-  const o = await opts(); if (!alive()) return;
+  clear(body); put(body, out);
+  let o;
+  try { o = await opts(); } catch (e) { put(out, errorBox(e)); return; }
+  if (!alive()) return;
+  // The server resolves an empty/unknown version to the active one; adopt it so links stay concrete.
+  CUR_VERSION = o.version || CUR_VERSION;
+  const vs = o.versions || []; const cur = vs.find((v) => v.id === CUR_VERSION);
+  const tabs = h('nav', { class: 'adm-tabs', style: 'margin-top:0', 'aria-label': 'Bagian data' }, SUBS.map(([k, l]) => h('a', { href: link(k), 'aria-current': k === sub ? 'page' : null }, l)));
+  const sel = h('select', { 'aria-label': 'Versi GAPEKA', onchange: (e) => { location.hash = '#/admin?tab=data&sub=' + sub + '&version=' + encodeURIComponent(e.target.value); } },
+    vs.map((v) => h('option', { value: v.id, selected: v.id === CUR_VERSION }, (v.name || v.id) + (v.status === 'active' ? ' · aktif' : v.status === 'draft' ? ' · draf' : ' · arsip'))));
+  put(out, tabs, h('div', { class: 'row between wrap-r', style: 'margin:.2rem 0 .8rem;gap:.6rem' },
+    h('div', { class: 'row', style: 'gap:.5rem;align-items:center' }, h('span', { class: 'small muted' }, 'Versi:'), sel,
+      cur ? h('span', { class: 'badge ' + (VSTATUS[cur.status] ? VSTATUS[cur.status][1] : '') }, VSTATUS[cur.status] ? VSTATUS[cur.status][0] : cur.status) : null),
+    h('a', { class: 'small', href: link('versi') }, 'Kelola versi →')));
   if (sub === 'kereta' && q.train) return trainEditor(out, q.train, o, alive);
-  return { kereta, stasiun, koordinat, kategori, impor, riwayat }[sub](out, o, alive);
+  const refresh = () => { OPTS = null; CUR_VERSION = ''; return data(body, alive); };
+  return { kereta, stasiun, koordinat, kategori, impor, riwayat, versi }[sub](out, o, alive, refresh);
 }
+// All admin-data mutations are version-scoped; this wrapper keeps the version on every call.
+const apiV = (path, params = {}) => api(path, { ...params, version: CUR_VERSION });
 
 // ---------- generic helpers
 function paged(box, alive, { path, filters = [], render, emptyMsg, limit = 15, wrap = 'div' }) {
@@ -27,7 +47,7 @@ function paged(box, alive, { path, filters = [], render, emptyMsg, limit = 15, w
   put(box, bar, out);
   async function load() {
     clear(out); put(out, skeleton(3));
-    try { const r = await api(path, { ...st, limit }); if (!alive()) return; clear(out); if (!r.items.length) { put(out, empty(emptyMsg)); return; } put(out, render(r.items, load, r)); put(out, pager(r, (p) => { st.page = p; load(); })); }
+    try { const r = await api(path, { ...st, limit, version: CUR_VERSION }); if (!alive()) return; clear(out); if (!r.items.length) { put(out, empty(emptyMsg)); return; } put(out, render(r.items, load, r)); put(out, pager(r, (p) => { st.page = p; load(); })); }
     catch (e) { clear(out); put(out, errorBox(e, load)); }
   }
   load(); return { reload: load, bar };
@@ -68,7 +88,7 @@ function kereta(box, o, alive) {
   put(box, h('datalist', { id: 'dl-regions' }, o.regions.map((r) => h('option', { value: r }))));
   const add = h('button', { class: 'btn', type: 'button', onclick: () => formModal({ title: 'Tambah kereta api', submit: 'Buat KA',
     fields: [...trainFields(o), { name: 'id', label: 'ID khusus (opsional)', max: 90, hint: 'Hanya bila nomor sama dengan KA lain, mis. JAWA:2701F#GMR-SBI', full: true }],
-    onSubmit: async (v) => { const body = { ...v }; if (!body.id.trim()) delete body.id; const r = await send('POST', D + '/trains', body); toast('KA dibuat. Lengkapi jadwal stasiunnya.'); location.hash = link('kereta', '&train=' + encodeURIComponent(r.id)); } }) }, '+ Tambah kereta');
+    onSubmit: async (v) => { const body = { ...v }; if (!body.id.trim()) delete body.id; const r = await send('POST', D + '/trains', { ...body, version: CUR_VERSION }); toast('KA dibuat. Lengkapi jadwal stasiunnya.'); location.hash = link('kereta', '&train=' + encodeURIComponent(r.id)); } }) }, '+ Tambah kereta');
   put(box, h('div', { class: 'row between', style: 'margin-bottom:.8rem' }, h('p', { class: 'small muted', style: 'margin:0' }, 'Semua perubahan tercatat di riwayat dan langsung tampil di situs publik.'), add));
   const holder = h('div', {}); put(box, holder);
   paged(holder, alive, { path: D + '/trains', emptyMsg: 'Tidak ada kereta yang cocok.',
@@ -83,7 +103,7 @@ function kereta(box, o, alive) {
 // ---------- train editor (metadata + schedule)
 async function trainEditor(box, id, o, alive) {
   put(box, skeleton(3));
-  let t; try { t = await api(D + '/trains/' + encodeURIComponent(id)); } catch (e) { clear(box); put(box, e.status === 404 ? empty('KA tidak ditemukan.', h('a', { class: 'btn sm', href: link('kereta') }, 'Kembali ke daftar')) : errorBox(e)); return; }
+  let t; try { t = await apiV(D + '/trains/' + encodeURIComponent(id)); } catch (e) { clear(box); put(box, e.status === 404 ? empty('KA tidak ditemukan.', h('a', { class: 'btn sm', href: link('kereta') }, 'Kembali ke daftar')) : errorBox(e)); return; }
   if (!alive()) return; clear(box);
   put(box, h('datalist', { id: 'dl-regions' }, o.regions.map((r) => h('option', { value: r }))), h('datalist', { id: 'dl-adm-st' }));
   const sum = h('span', { class: 'muted small' });
@@ -98,7 +118,7 @@ async function trainEditor(box, id, o, alive) {
   let rowErr = {}, dirty = false; const dirtyTag = h('span', { class: 'dirty' }), tbody = h('tbody', {}), gerr = h('div', { class: 'ferr', role: 'alert' }), warn = h('div', {});
   const markDirty = () => { dirty = true; dirtyTag.textContent = '● Belum disimpan'; };
   const fixKinds = () => { rows.forEach((r, i) => { if (i === 0) r.kind = 'start'; else if (i === rows.length - 1) r.kind = 'end'; else if (r.kind === 'start' || r.kind === 'end') r.kind = 'stop'; }); };
-  const fillDl = debounce(async (v) => { if (v.length < 2) return; try { const r = await api(D + '/stations', { q: v, limit: 12 }); const dl = document.getElementById('dl-adm-st'); if (!dl) return; clear(dl); r.items.forEach((s) => dl.append(h('option', { value: s.code }, s.name))); } catch { /* ignore */ } }, 250);
+  const fillDl = debounce(async (v) => { if (v.length < 2) return; try { const r = await apiV(D + '/stations', { q: v, limit: 12 }); const dl = document.getElementById('dl-adm-st'); if (!dl) return; clear(dl); r.items.forEach((s) => dl.append(h('option', { value: s.code }, s.name))); } catch { /* ignore */ } }, 250);
   function drawRows() {
     clear(tbody);
     rows.forEach((r, i) => {
@@ -122,7 +142,7 @@ async function trainEditor(box, id, o, alive) {
   const saveSched = h('button', { class: 'btn', type: 'button' }, 'Simpan jadwal');
   saveSched.addEventListener('click', async () => {
     gerr.textContent = ''; gerr.className = 'ferr'; rowErr = {}; clear(warn); saveSched.disabled = true;
-    const res = await fetch('/api' + D + '/trains/' + encodeURIComponent(t.id) + '/stops', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-requested-with': 'gapeka' }, body: JSON.stringify({ stops: rows.map((x) => ({ station_code: x.code, kind: x.kind, arr: x.arr, dep: x.dep, note: x.note })) }) }).catch(() => null);
+    const res = await fetch('/api' + D + '/trains/' + encodeURIComponent(t.id) + '/stops?version=' + encodeURIComponent(CUR_VERSION || ''), { method: 'PUT', headers: { 'content-type': 'application/json', 'x-requested-with': 'gapeka' }, body: JSON.stringify({ stops: rows.map((x) => ({ station_code: x.code, kind: x.kind, arr: x.arr, dep: x.dep, note: x.note })) }) }).catch(() => null);
     const j = res ? await res.json().catch(() => ({})) : { error: 'Tidak dapat terhubung ke server.' };
     if (res && res.ok) {
       t.dep = j.train.dep; t.arr = j.train.arr; t.n_stops = j.train.n_stops; showSum(); dirty = false; dirtyTag.textContent = ''; gerr.className = 'ferr fok'; gerr.textContent = 'Jadwal disimpan.'; toast('Jadwal disimpan');
@@ -171,7 +191,7 @@ async function kategori(box, o, alive) {
   put(box, h('div', { class: 'row between', style: 'margin-bottom:.8rem' }, h('p', { class: 'small muted', style: 'margin:0' }, 'Kategori yang masih dipakai perjalanan tidak dapat dihapus.'), add), list);
   async function load() {
     clear(list); put(list, skeleton(2));
-    try { const r = await api(D + '/categories'); if (!alive()) return; clear(list);
+    try { const r = await apiV(D + '/categories'); if (!alive()) return; clear(list);
       put(list, h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ['ID', 'Nama', 'Perjalanan', ''].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, r.map((c) => h('tr', {}, h('td', {}, h('code', {}, c.id)), h('td', {}, c.name), h('td', {}, String(c.trains)),
         h('td', { style: 'white-space:nowrap' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { const n = await promptDialog({ title: 'Ubah nama kategori', label: 'Nama baru', required: true, confirmText: 'Simpan', multiline: false, max: 60 }); if (n == null) return; try { await send('PATCH', D + '/categories/' + c.id, { name: n }); OPTS = null; toast('Nama diubah'); load(); } catch (e) { toast(e.message); } } }, 'Ubah nama'), ' ',
           h('button', { class: 'btn ghost sm danger', type: 'button', onclick: async () => { if (!(await confirmDialog('Hapus kategori "' + c.name + '"?', { danger: true, confirmText: 'Hapus' }))) return; try { await send('DELETE', D + '/categories/' + c.id); OPTS = null; toast('Kategori dihapus'); load(); } catch (e) { toast(e.message); } } }, 'Hapus'))))))));
@@ -180,10 +200,58 @@ async function kategori(box, o, alive) {
   load();
 }
 
+// ---------- versions (draft / active / archived)
+const VD = '/admin/versions';
+async function versi(box, o, alive, refresh) {
+  const list = h('div', {}); const err = h('div', { class: 'ferr', role: 'alert' });
+  // After any change the top version picker must reflect the new list/active version.
+  const reload = async () => { OPTS = null; if (refresh) await refresh(); };
+  const add = h('button', { class: 'btn', type: 'button', onclick: () => formModal({ title: 'Buat versi GAPEKA', submit: 'Buat versi',
+    fields: [{ name: 'id', label: 'ID versi *', max: 32, hint: '1–32 huruf/angka/underscore/strip, mis. 2027' }, { name: 'name', label: 'Nama *', max: 80, hint: 'mis. GAPEKA 2027' },
+      { name: 'status', label: 'Status', type: 'select', value: 'draft', options: [['draft', 'Draf'], ['active', 'Aktif'], ['archived', 'Arsip']] },
+      { name: 'effective_from', label: 'Mulai berlaku', type: 'date' }, { name: 'effective_to', label: 'Berakhir', type: 'date' },
+      { name: 'source', label: 'Sumber', max: 120, full: true }, { name: 'notes', label: 'Catatan', max: 500, full: true }],
+    onSubmit: async (v) => { await send('POST', VD, v); await reload(); } }) }, '+ Buat versi');
+  put(box, h('div', { class: 'row between wrap-r', style: 'margin-bottom:.8rem' }, h('p', { class: 'small muted', style: 'margin:0' }, 'Satu versi aktif menentukan data yang tampil di situs publik. Versi lain berstatus draf atau arsip.'), add), err, list);
+  async function load() {
+    clear(list); put(list, skeleton(2));
+    try { const r = await api(VD); if (!alive()) return; clear(list);
+      const items = r.items || [];
+      if (!items.length) { put(list, empty('Belum ada versi.')); return; }
+      const row = (v) => {
+        const actions = [];
+        if (v.status !== 'active') actions.push(h('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { if (!(await confirmDialog('Aktifkan versi ' + (v.name || v.id) + '? Data aktif akan berganti ke versi ini.', { confirmText: 'Aktifkan' }))) return; try { await send('POST', VD + '/' + encodeURIComponent(v.id) + '/activate', {}); await reload(); } catch (e) { toast(e.message); } } }, 'Aktifkan'));
+        actions.push(h('button', { class: 'btn ghost sm', type: 'button', onclick: () => formModal({ title: 'Edit versi ' + v.id, submit: 'Simpan',
+          fields: [{ name: 'name', label: 'Nama *', value: v.name, max: 80 }, { name: 'status', label: 'Status', type: 'select', value: v.status, options: [['draft', 'Draf'], ['active', 'Aktif'], ['archived', 'Arsip']] },
+            { name: 'effective_from', label: 'Mulai berlaku', type: 'date', value: v.effective_from || '' }, { name: 'effective_to', label: 'Berakhir', type: 'date', value: v.effective_to || '' },
+            { name: 'source', label: 'Sumber', max: 120, value: v.source || '', full: true }, { name: 'notes', label: 'Catatan', max: 500, value: v.notes || '', full: true }],
+          onSubmit: async (x) => { await send('PATCH', VD + '/' + encodeURIComponent(v.id), x); await reload(); } }) }, 'Edit'));
+        actions.push(h('button', { class: 'btn ghost sm', type: 'button', onclick: () => formModal({ title: 'Salin versi ' + v.id + ' ke versi kosong', submit: 'Salin',
+          fields: [{ name: 'to', label: 'ID versi tujuan *', max: 32, hint: 'Versi tujuan harus sudah ada dan masih kosong.' }],
+          onSubmit: async (x) => { await send('POST', VD + '/' + encodeURIComponent(v.id) + '/clone', x); await reload(); } }) }, 'Salin'));
+        if (v.status !== 'active' && !(v.trains > 0)) actions.push(h('button', { class: 'btn ghost sm danger', type: 'button', onclick: async () => { if (!(await confirmDialog('Hapus versi ' + (v.name || v.id) + '?', { danger: true, confirmText: 'Hapus' }))) return; try { await send('DELETE', VD + '/' + encodeURIComponent(v.id)); await reload(); } catch (e) { toast(e.message); } } }, 'Hapus'));
+        return h('tr', {},
+          h('td', {}, h('code', {}, v.id)),
+          h('td', {}, v.name || v.id),
+          h('td', {}, h('span', { class: 'badge ' + (VSTATUS[v.status] ? VSTATUS[v.status][1] : '') }, VSTATUS[v.status] ? VSTATUS[v.status][0] : v.status)),
+          h('td', { class: 'small' }, (v.effective_from || '–') + ' → ' + (v.effective_to || '–')),
+          h('td', {}, String(v.trains ?? 0)), h('td', {}, String(v.stops ?? 0)),
+          h('td', { class: 'small' }, v.imported_at ? fullDate(v.imported_at) : '–'),
+          h('td', { style: 'white-space:nowrap' }, actions.map((a, i) => [i ? ' ' : null, a])));
+      };
+      put(list, h('div', { class: 'tw' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['ID', 'Nama', 'Status', 'Berlaku', 'KA', 'Jadwal', 'Dibuat', ''].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', {}, items.map(row)))));
+    } catch (e) { clear(list); put(list, errorBox(e, load)); }
+  }
+  load();
+}
+
 // ---------- import / export
 function impor(box) {
-  const dl = (label, entity, format) => h('a', { class: 'btn ghost sm', href: '/api' + D + '/export?entity=' + entity + '&format=' + format, download: '' }, label);
-  put(box, h('div', { class: 'card' }, h('h3', {}, 'Ekspor data'), h('p', { class: 'small muted' }, 'Unduh data saat ini. Bundle JSON memuat seluruh data dan dapat diimpor kembali sebagai cadangan.'),
+  const vq = CUR_VERSION ? '&version=' + encodeURIComponent(CUR_VERSION) : '';
+  const dl = (label, entity, format) => h('a', { class: 'btn ghost sm', href: '/api' + D + '/export?entity=' + entity + '&format=' + format + vq, download: '' }, label);
+  put(box, h('div', { class: 'card' }, h('h3', {}, 'Ekspor data'), h('p', { class: 'small muted' }, 'Unduh data versi ' + (CUR_VERSION || 'aktif') + '. Bundle JSON memuat seluruh data versi ini dan dapat diimpor kembali sebagai cadangan.'),
     h('div', { class: 'row wrap-r' }, dl('Bundle JSON (semua)', 'bundle', 'json'), dl('Stasiun JSON', 'stations', 'json'), dl('Stasiun CSV', 'stations', 'csv'), dl('Kereta JSON', 'trains', 'json'), dl('Kereta CSV', 'trains', 'csv'), dl('Jadwal JSON', 'schedules', 'json'), dl('Jadwal CSV', 'schedules', 'csv')),
     h('p', { class: 'small muted', style: 'margin:.8rem 0 .3rem' }, 'Templat CSV kosong (hanya header):'), h('div', { class: 'row wrap-r' }, ['stations', 'trains', 'schedules'].map((e) => h('a', { class: 'btn ghost sm', href: '/api' + D + '/template?entity=' + e, download: '' }, 'Templat ' + { stations: 'stasiun', trains: 'kereta', schedules: 'jadwal' }[e]))),
     h('p', { class: 'small muted', style: 'margin:.6rem 0 0' }, 'Sel CSV yang diawali = + - @ diberi awalan \' agar aman dibuka di spreadsheet; awalan dihapus otomatis saat diimpor.')));
@@ -191,11 +259,11 @@ function impor(box) {
   const mode = h('select', { 'aria-label': 'Mode impor' }, h('option', { value: 'upsert' }, 'Tambah baru & perbarui yang sudah ada'), h('option', { value: 'add_only' }, 'Hanya tambah baru (jangan timpa)'));
   const fin = h('input', { type: 'file', accept: '.json,.csv,.xlsx', 'aria-label': 'Pilih berkas impor' }); const res = h('div', { 'aria-live': 'polite', style: 'margin-top:1rem' }); const err = h('div', { class: 'ferr', role: 'alert' });
   const go = h('button', { class: 'btn', type: 'button' }, 'Pratinjau impor');
-  put(box, h('div', { class: 'card', style: 'margin-top:1rem' }, h('h3', {}, 'Impor data'), h('p', { class: 'small muted' }, 'Format: JSON, CSV (koma atau titik koma), atau Excel .xlsx (lembar pertama, baris pertama = header). Maks. 10 MB. Berkas divalidasi dan dipratinjau dulu; tidak ada yang tersimpan sebelum Anda menekan "Terapkan". Cadangan database dibuat otomatis sebelum menerapkan.'),
+  put(box, h('div', { class: 'card', style: 'margin-top:1rem' }, h('h3', {}, 'Impor data'), h('p', { class: 'small muted' }, 'Data diimpor ke versi ' + (CUR_VERSION || 'aktif') + '. Format: JSON, CSV (koma atau titik koma), atau Excel .xlsx (lembar pertama, baris pertama = header). Maks. 10 MB. Berkas divalidasi dan dipratinjau dulu; tidak ada yang tersimpan sebelum Anda menekan "Terapkan". Cadangan database dibuat otomatis sebelum menerapkan.'),
     h('div', { class: 'formgrid' }, h('label', { class: 'f' }, 'Jenis data', entity), h('label', { class: 'f' }, 'Mode', mode), h('label', { class: 'f full' }, 'Berkas', fin)), err, h('div', { style: 'margin-top:.7rem' }, go)), res);
   go.addEventListener('click', async () => {
     err.textContent = ''; clear(res); if (!fin.files[0]) { err.textContent = 'Pilih berkas terlebih dahulu.'; return; }
-    const fd = new FormData(); fd.append('entity', entity.value); fd.append('mode', mode.value); fd.append('file', fin.files[0]); go.disabled = true; go.textContent = 'Memeriksa…';
+    const fd = new FormData(); fd.append('entity', entity.value); fd.append('mode', mode.value); fd.append('file', fin.files[0]); if (CUR_VERSION) fd.append('version', CUR_VERSION); go.disabled = true; go.textContent = 'Memeriksa…';
     try { showPreview(res, await upload('POST', D + '/import/preview', fd)); } catch (e) { err.textContent = e.message; } finally { go.disabled = false; go.textContent = 'Pratinjau impor'; }
   });
 }

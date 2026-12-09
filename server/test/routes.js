@@ -101,6 +101,37 @@ const srv = app.listen(0, async () => {
     assert.equal(r.status, 200);
     assert.equal(r.type, 'text/css', 'static assets are untouched by the fallback');
 
+    // 6. PWA assets: the manifest is real JSON, the worker is served as JS, icons resolve.
+    r = await req('GET', '/manifest.webmanifest');
+    assert.equal(r.status, 200);
+    assert.equal(r.type, 'application/manifest+json', 'manifest ships its own content type');
+    const manifest = JSON.parse(r.raw);
+    assert.equal(manifest.short_name, 'GAPEKA 2026');
+    assert.equal(manifest.display, 'standalone');
+    assert.equal(manifest.scope, '/');
+    assert(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'any'), 'a 512px icon exists');
+    assert(manifest.icons.some((i) => i.purpose === 'maskable'), 'a maskable icon exists');
+    assert(manifest.shortcuts.some((s) => s.url === '/#/jadwal'), 'jadwal shortcut exists');
+    for (const icon of manifest.icons) {
+      const g = await req('GET', '/' + icon.src);
+      assert.equal(g.status, 200, icon.src + ' resolves');
+      assert(g.type === icon.type || g.type.startsWith(icon.type.split('/')[0]), icon.src + ' has the declared type');
+    }
+
+    r = await req('GET', '/sw.js');
+    assert.equal(r.status, 200);
+    assert.equal(r.type, 'text/javascript');
+    assert(/CACHE_VERSION/.test(r.raw) && /addEventListener\('fetch'/.test(r.raw), 'service worker is the real script, not the SPA shell');
+
+    r = await req('GET', '/js/pwa.js');
+    assert.equal(r.status, 200);
+    assert.equal(r.type, 'text/javascript');
+    assert(/registerServiceWorker/.test(r.raw), 'registration module is served');
+
+    // The shell fallback must not swallow PWA paths (they exist as real files).
+    assert.equal((await req('GET', '/manifest.json')).status, 404, 'only the indexed manifest name exists');
+    assert.equal((await req('GET', '/sw2.js')).status, 404, 'a missing worker is a real 404');
+
     console.log('ROUTES OK');
   } catch (e) {
     console.error('FAIL', e);

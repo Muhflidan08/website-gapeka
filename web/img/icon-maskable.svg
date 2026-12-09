@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="GAPEKA 2026">
+  <rect width="512" height="512" fill="#0066cc"/>
+  <g fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="156" y="136" width="200" height="200" rx="44"/>
+    <path d="M156 236h200M256 136v100"/>
+    <path d="M210 336l-28 56M302 336l28 56"/>
+  </g>
+  <circle cx="210" cy="278" r="15" fill="#ffffff"/>
+  <circle cx="302" cy="278" r="15" fill="#ffffff"/>
+</svg>

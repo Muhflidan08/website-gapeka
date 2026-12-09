@@ -10,6 +10,7 @@ const { likeEsc, int } = require('../util');
 const csv = require('../csv');
 const D = require('../dataops');
 const I = require('../importer');
+const V = require('../versioning');
 const STAGE_TTL = 30 * 60 * 1000, KEEP_BACKUPS = 10;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 8 } });
 const fileUpload = (req, res, next) => upload.single('file')(req, res, (e) => (e ? next(e.name === 'MulterError' ? httpError(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400, e.code === 'LIMIT_FILE_SIZE' ? 'Ukuran berkas maksimal 10 MB.' : 'Unggahan tidak valid.') : e) : next()));
@@ -25,16 +26,22 @@ module.exports = (db, appdb) => {
   const staging = new Map();
   const gc = () => { const now = Date.now(); for (const [k, v] of staging) if (now - v.at > STAGE_TTL) staging.delete(k); };
   const stationIn = (code) => D.stationRow(db, code);
+  // Every data screen is scoped to one GAPEKA version. Missing/unknown version -> active version.
+  const versionOf = (v) => V.resolveVersionId(db, v);
 
-  r.get('/options', (_req, res) => res.json({
+  r.get('/options', (req, res) => res.json({
     categories: db.prepare('SELECT id,name FROM categories ORDER BY name').all(),
     areas: Object.entries(AREAS).map(([code, [name, island]]) => ({ code, name, island })), islands: D.ISLANDS,
     kinds: Object.entries(KIND_LABEL).map(([k, l]) => ({ kind: k, label: l })),
     regions: db.prepare('SELECT DISTINCT region_doc FROM trains ORDER BY region_doc').all().map((x) => x.region_doc),
+    versions: V.listVersions(db).items, version: versionOf(req.query.version),
   }));
 
   // ================= categories
-  r.get('/categories', (_req, res) => res.json(db.prepare('SELECT c.id,c.name,(SELECT COUNT(*) FROM trains t WHERE t.category=c.id) trains FROM categories c ORDER BY c.name').all()));
+  r.get('/categories', (req, res) => {
+    const version = versionOf(req.query.version);
+    res.json(db.prepare('SELECT c.id,c.name,(SELECT COUNT(*) FROM trains t WHERE t.category=c.id AND t.version_id=?) trains FROM categories c ORDER BY c.name').all(version));
+  });
   r.post('/categories', (req, res) => {
     const id = String(req.body.id || '').trim(), name = String(req.body.name || '').trim();
     if (!/^[a-z][a-z0-9_]{1,30}$/.test(id)) return bad(res, [{ field: 'id', message: 'ID kategori: huruf kecil/angka/_, diawali huruf, 2–31 karakter.' }]);
@@ -59,15 +66,17 @@ module.exports = (db, appdb) => {
 
   // ================= stations
   r.get('/stations', (req, res) => {
-    const p = paging(req), W = [], P = {};
+    const p = paging(req), W = [], P = {}; const version = versionOf(req.query.version);
     if (req.query.q) { W.push("(s.name LIKE @q ESCAPE '\\' OR s.code LIKE @q ESCAPE '\\' OR s.kab_kota LIKE @q ESCAPE '\\')"); P.q = likeEsc(String(req.query.q).slice(0, 80)); }
     if (req.query.area === '_none') W.push('s.area IS NULL'); else if (req.query.area) { W.push('s.area=@area'); P.area = String(req.query.area); }
-    if (req.query.used === '1') W.push('s.in_schedules=1'); else if (req.query.used === '0') W.push('s.in_schedules=0');
+    const VER = 'EXISTS(SELECT 1 FROM stops x WHERE x.station_id=s.id AND x.version_id=@ver)';
+    if (req.query.used === '1') W.push(VER); else if (req.query.used === '0') W.push('NOT ' + VER);
+    P.ver = version;
     const where = W.length ? ' WHERE ' + W.join(' AND ') : '';
     const total = db.prepare('SELECT COUNT(*) c FROM stations s' + where).get(P).c;
-    const items = db.prepare(`SELECT s.code,s.name,s.area,s.island,s.kab_kota,s.provinsi,s.lat,s.lon,s.in_schedules,(SELECT COUNT(DISTINCT train_id) FROM stops x WHERE x.station_id=s.id) trains
+    const items = db.prepare(`SELECT s.code,s.name,s.area,s.island,s.kab_kota,s.provinsi,s.lat,s.lon,(${VER}) in_schedules,(SELECT COUNT(DISTINCT train_id) FROM stops x WHERE x.station_id=s.id AND x.version_id=@ver) trains
       FROM stations s${where} ORDER BY s.name COLLATE NOCASE LIMIT @lim OFFSET @off`).all({ ...P, lim: p.limit, off: (p.page - 1) * p.limit });
-    res.json({ ...meta(total, p), items });
+    res.json({ ...meta(total, p), version, items });
   });
   r.post('/stations', (req, res) => {
     const { value, errors } = D.cleanStation(req.body); if (errors.length) return bad(res, errors);
@@ -94,31 +103,33 @@ module.exports = (db, appdb) => {
 
   // ================= trains + schedule
   r.get('/trains', (req, res) => {
-    const p = paging(req), W = [], P = {};
+    const p = paging(req), W = [], P = {}; const version = versionOf(req.query.version);
+    W.push('t.version_id=@ver'); P.ver = version;
     if (req.query.q) { W.push("(t.name LIKE @q ESCAPE '\\' OR t.no LIKE @q ESCAPE '\\' OR t.relasi LIKE @q ESCAPE '\\')"); P.q = likeEsc(String(req.query.q).slice(0, 80)); }
     if (req.query.category) { W.push('t.category=@cat'); P.cat = String(req.query.category); }
     if (req.query.region) { W.push('t.region_doc=@reg'); P.reg = String(req.query.region); }
-    const where = W.length ? ' WHERE ' + W.join(' AND ') : '';
+    const where = ' WHERE ' + W.join(' AND ');
     const total = db.prepare('SELECT COUNT(*) c FROM trains t' + where).get(P).c;
     const items = db.prepare(`SELECT t.id,t.no,t.name,t.relasi,t.region_doc,t.category,t.class,t.facultative,t.dep,t.arr,t.n_stops FROM trains t${where} ORDER BY t.name COLLATE NOCASE, t.no LIMIT @lim OFFSET @off`).all({ ...P, lim: p.limit, off: (p.page - 1) * p.limit }).map((x) => ({ ...x, facultative: !!x.facultative }));
-    res.json({ ...meta(total, p), items });
+    res.json({ ...meta(total, p), version, items });
   });
   const detail = (id) => {
     const t = D.trainRow(db, id); if (!t) throw httpError(404, 'KA tidak ditemukan.');
     const d = db.prepare('SELECT dep,arr,n_stops FROM trains WHERE id=?').get(id);
-    const stops = db.prepare('SELECT s.seq, st.code, st.name, s.arr, s.day_arr, s.dep, s.day_dep, s.kind, s.note FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.train_id=? ORDER BY s.seq').all(id);
+    const stops = db.prepare('SELECT s.seq, st.code, st.name, s.arr, s.day_arr, s.dep, s.day_dep, s.kind, s.note FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.train_id=? AND s.version_id=? ORDER BY s.seq').all(id, t.version_id);
     return { ...t, facultative: !!t.facultative, ...d, stops };
   };
   r.get('/trains/:id', (req, res) => res.json(detail(req.params.id)));
   r.post('/trains', (req, res) => {
+    const version = versionOf(req.body.version);
     const { value, errors } = D.cleanTrain(req.body, { categories: D.categoryIds(db) });
     let id = String(req.body.id || '').trim(); if (!errors.length) { id = id || D.defaultTrainId(value); if (!D.validTrainId(id)) errors.push({ field: 'id', message: 'ID KA tidak valid.' }); }
     let stops = null, warnings = [];
     if (!errors.length && Array.isArray(req.body.stops)) { const c = D.cleanStops(req.body.stops, D.stationLookup(db)); if (c.errors.length) errors.push(...c.errors.map((e) => ({ field: 'stops', message: (e.row ? 'Baris ' + e.row + ': ' : '') + e.message }))); stops = c.stops; warnings = c.warnings; }
     if (errors.length) return bad(res, errors);
     if (D.trainRow(db, id)) throw httpError(409, 'KA dengan ID ' + id + ' sudah ada. Ubah nomor/wilayah, atau isi ID khusus (mis. ' + id + '#RELASI).', 'no');
-    db.transaction(() => { D.saveTrain(db, actor(req), id, value, { create: true }); if (stops) D.replaceStops(db, actor(req), id, stops); })();
-    A(req, 'train_created', 'train:' + id); res.status(201).json({ ok: true, id, warnings });
+    db.transaction(() => { D.saveTrain(db, actor(req), id, value, { create: true, version }); if (stops) D.replaceStops(db, actor(req), id, stops); })();
+    A(req, 'train_created', 'train:' + id, { version }); res.status(201).json({ ok: true, id, version, warnings });
   });
   r.patch('/trains/:id', (req, res) => {
     const old = D.trainRow(db, req.params.id); if (!old) throw httpError(404, 'KA tidak ditemukan.');
@@ -144,20 +155,21 @@ module.exports = (db, appdb) => {
 
   // ================= export
   const COLS = { stations: ['code', 'name', 'area', 'island', 'kab_kota', 'provinsi', 'lat', 'lon'], trains: ['id', ...D.TRAIN_FIELDS], schedules: ['train_id', 'seq', 'station_code', 'arr', 'dep', 'kind', 'note'] };
-  const dataset = (entity) => ({
+  const dataset = (entity, version) => ({
     stations: () => db.prepare(`SELECT ${COLS.stations.join(',')} FROM stations WHERE in_schedules=1 OR in_master_list=1 ORDER BY code`).all(),
-    trains: () => db.prepare(`SELECT ${COLS.trains.join(',')} FROM trains ORDER BY id`).all().map((t) => ({ ...t, facultative: !!t.facultative })),
-    schedules: () => db.prepare('SELECT s.train_id,s.seq,st.code station_code,s.arr,s.dep,s.kind,s.note FROM stops s JOIN stations st ON st.id=s.station_id ORDER BY s.train_id,s.seq').all(),
+    trains: () => db.prepare(`SELECT ${COLS.trains.join(',')} FROM trains WHERE version_id=? ORDER BY id`).all(version).map((t) => ({ ...t, facultative: !!t.facultative })),
+    schedules: () => db.prepare('SELECT s.train_id,s.seq,st.code station_code,s.arr,s.dep,s.kind,s.note FROM stops s JOIN stations st ON st.id=s.station_id WHERE s.version_id=? ORDER BY s.train_id,s.seq').all(version),
   }[entity]());
   r.get('/export', (req, res) => {
     const entity = String(req.query.entity || 'bundle'), format = String(req.query.format || 'json');
     if (![...Object.keys(COLS), 'bundle'].includes(entity) || !['json', 'csv'].includes(format)) throw httpError(400, 'Parameter entity/format tidak valid.');
     if (entity === 'bundle' && format === 'csv') throw httpError(400, 'Bundle hanya tersedia dalam JSON; unduh CSV per entitas.');
+    const version = versionOf(req.query.version);
     let body, rows;
-    if (entity === 'bundle') { const b = { format: 'gapeka-bundle-v1', exported_at: new Date().toISOString(), categories: db.prepare('SELECT id,name FROM categories').all(), stations: dataset('stations'), trains: dataset('trains'), schedules: dataset('schedules') }; rows = b.stations.length + b.trains.length + b.schedules.length; body = JSON.stringify(b); }
-    else { const d = dataset(entity); rows = d.length; body = format === 'json' ? JSON.stringify(d) : csv.stringify(COLS[entity], d); }
-    A(req, 'data_export', entity, { format, rows });
-    res.set({ 'Content-Type': format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="gapeka-${entity}-${today()}.${format}"`, 'Cache-Control': 'no-store' }).send(body);
+    if (entity === 'bundle') { const b = { format: 'gapeka-bundle-v1', version, exported_at: new Date().toISOString(), categories: db.prepare('SELECT id,name FROM categories').all(), stations: dataset('stations', version), trains: dataset('trains', version), schedules: dataset('schedules', version) }; rows = b.stations.length + b.trains.length + b.schedules.length; body = JSON.stringify(b); }
+    else { const d = dataset(entity, version); rows = d.length; body = format === 'json' ? JSON.stringify(d) : csv.stringify(COLS[entity], d); }
+    A(req, 'data_export', entity, { format, rows, version });
+    res.set({ 'Content-Type': format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="gapeka-${entity}-${version}-${today()}.${format}"`, 'Cache-Control': 'no-store' }).send(body);
   });
   r.get('/template', (req, res) => {
     const entity = String(req.query.entity || ''); if (!COLS[entity]) throw httpError(400, 'Entitas tidak valid.');
@@ -171,12 +183,13 @@ module.exports = (db, appdb) => {
     if (!req.file) throw httpError(400, 'Pilih berkas JSON, CSV, atau Excel (.xlsx).');
     const entity = String(req.body.entity || ''), mode = req.body.mode === 'add_only' ? 'add_only' : 'upsert';
     if (!I.ENTITIES.includes(entity)) throw httpError(400, 'Jenis data tidak valid.');
+    const version = versionOf(req.body.version);
     const parsed = await I.parseFile(req.file.buffer, req.file.originalname);
-    const norm = I.normalize(entity, parsed.data), plan = I.buildPlan(db, norm, mode);
+    const norm = I.normalize(entity, parsed.data), plan = I.buildPlan(db, norm, mode, version);
     const mine = [...staging.entries()].filter(([, v]) => v.admin === req.user.id); if (mine.length >= 5) staging.delete(mine[0][0]);
     const token = crypto.randomBytes(18).toString('base64url');
-    staging.set(token, { at: Date.now(), admin: req.user.id, norm, entity, mode, filename: String(req.file.originalname || 'unggahan').slice(0, 120), format: parsed.format });
-    res.json({ token, filename: req.file.originalname, format: parsed.format, entity, mode, expires_in: STAGE_TTL / 1000, ...summarize(plan, 100), warnings: plan.rows.flatMap((x) => (x.warnings || []).map((w) => x.key + ': ' + w)).slice(0, 30) });
+    staging.set(token, { at: Date.now(), admin: req.user.id, norm, entity, mode, version, filename: String(req.file.originalname || 'unggahan').slice(0, 120), format: parsed.format });
+    res.json({ token, filename: req.file.originalname, format: parsed.format, entity, mode, version, expires_in: STAGE_TTL / 1000, ...summarize(plan, 100), warnings: plan.rows.flatMap((x) => (x.warnings || []).map((w) => x.key + ': ' + w)).slice(0, 30) });
   });
   async function backup() {
     const dir = path.join(path.dirname(db.name), 'backups'); fs.mkdirSync(dir, { recursive: true });
@@ -188,7 +201,7 @@ module.exports = (db, appdb) => {
     gc();
     const st = staging.get(String(req.body.token || ''));
     if (!st || st.admin !== req.user.id) throw httpError(400, 'Sesi pratinjau tidak ditemukan atau sudah kedaluwarsa. Unggah ulang berkas.');
-    let plan = I.buildPlan(db, st.norm, st.mode);
+    let plan = I.buildPlan(db, st.norm, st.mode, st.version);
     if (plan.counts.error && req.body.skip_invalid !== true) return res.status(400).json({ error: plan.counts.error + ' baris tidak valid. Perbaiki berkas, atau centang "lewati baris tidak valid".', ...summarize(plan, 0) });
     const changes = plan.counts.create + plan.counts.update;
     const errors = plan.rows.filter((x) => x.action === 'error').slice(0, 1000);
@@ -202,7 +215,7 @@ module.exports = (db, appdb) => {
     const backupName = await backup();
     let importId;
     try {
-      db.transaction(() => { importId = logRow('berjalan', backupName); I.applyPlan(db, plan, { id: req.user.id, username: req.user.username }, importId); logRow(plan.counts.error ? 'sebagian' : 'selesai', backupName, importId); })();
+      db.transaction(() => { importId = logRow('berjalan', backupName); I.applyPlan(db, plan, { id: req.user.id, username: req.user.username }, importId, st.version); logRow(plan.counts.error ? 'sebagian' : 'selesai', backupName, importId); })();
     } catch (e) { console.error('import failed', e); const id = logRow('gagal', backupName); throw httpError(500, 'Impor gagal dan dibatalkan seluruhnya (data tidak berubah). Rincian ada di riwayat impor #' + id + '.'); }
     staging.delete(req.body.token);
     A(req, 'data_import', st.entity + ':' + st.filename, { import_id: importId, counts: plan.counts });

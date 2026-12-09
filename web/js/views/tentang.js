@@ -3,6 +3,16 @@ import { h, setTitle, errorBox } from '../ui.js';
 import { getVersionMeta } from '../version.js';
 const fmt = (n) => Number(n || 0).toLocaleString('id-ID');
 
+// Official DJKA decrees behind GAPEKA 2026, one PDF per operating region.
+// Links open the source on djka.kemenhub.go.id in a new tab (the app's CSP allows outbound
+// navigation, and rel prevents the target page from touching this window).
+const DOCS = [
+  { no: '116', year: '2026', region: 'Jawa', url: 'https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf' },
+  { no: '117', year: '2026', region: 'Sumatera Bagian Utara', url: 'https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20117%20TAHUN%202026%20GAPEKA%20SUMBAGUT.pdf' },
+  { no: '118', year: '2026', region: 'Sumatera Bagian Barat', url: 'https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20118%20TAHUN%202026%20GAPEKA%20SUMBAGBAR.pdf' },
+  { no: '119', year: '2026', region: 'Sumatera Bagian Selatan', url: 'https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20119%20TAHUN%202026%20GAPEKA%20SUMBAGSEL.pdf' },
+];
+
 export default async function tentang(main, _p, alive) {
   setTitle('Tentang GAPEKA');
   let s = null, areas = [], cats = [], vr = null;
@@ -29,6 +39,8 @@ export default async function tentang(main, _p, alive) {
       h('nav', { class: 'card toc', 'aria-label': 'Isi halaman' },
         h('b', {}, 'Isi halaman'),
         h('a', { onclick: () => document.getElementById('tentang-dokumen')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'Dokumen GAPEKA'),
+        h('a', { onclick: () => document.getElementById('tentang-fokus')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'Fokus & batasan'),
+        h('a', { onclick: () => document.getElementById('tentang-resmi')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'Dokumen resmi DJKA'),
         h('a', { onclick: () => document.getElementById('tentang-lingkup')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'Ruang lingkup data'),
         h('a', { onclick: () => document.getElementById('tentang-statis')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'Angka utama'),
         h('a', { onclick: () => document.getElementById('tentang-sumber')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'Sumber & pembaruan'),
@@ -37,6 +49,26 @@ export default async function tentang(main, _p, alive) {
         h('h2', { id: 'tentang-dokumen' }, 'Dokumen GAPEKA 2026'),
         h('p', {}, 'GAPEKA 2026 ditetapkan melalui Keputusan Direktur Jenderal Perkeretaapian (KP-DJKA) 116, 117, 118, dan 119 Tahun 2026. Dokumen ini menjadi dasar operasional perjalanan kereta api mulai 1 Desember 2026.'),
         h('p', {}, 'Setiap perjalanan dicatat sebagai nomor KA dengan relasi (stasiun asal–tujuan), waktu berangkat dan tiba, serta daftar stasiun yang disinggahi. Data pada situs ini diekstrak dari dokumen sumber dan divalidasi silang terhadap rekap jadwal.'),
+
+        h('h2', { id: 'tentang-fokus' }, 'Fokus dan batasan situs ini'),
+        h('div', { class: 'scope' },
+          h('p', {}, 'Website GAPEKA 2026 ini berfokus sepenuhnya pada penyajian data jadwal resmi yang tercantum dalam Grafik Perjalanan Kereta Api (GAPEKA) perkeretaapian Indonesia tahun 2026. Platform ini dirancang sebagai referensi cepat dan ringan untuk menelusuri nomor kereta api (KA), relasi perjalanan, jam keberangkatan, jam kedatangan, hingga jadwal melintas langsung (Ls) di setiap stasiun dan lintas operasional.'),
+          h('p', {}, 'Sebagai situs referensi jadwal statis, website ini tidak menyediakan fitur pelacakan posisi kereta secara real-time (live tracking), informasi dinas lokomotif maupun rangkaian sarana harian, serta peta perjalanan langsung (live map). Seluruh informasi yang ditampilkan mengacu pada perencanaan grafik perjalanan 2026 sehingga dapat berbeda dari kondisi operasional aktual di lapangan akibat rekayasa pola operasi atau perjalanan luar biasa (PLB).')),
+
+        h('h2', { id: 'tentang-resmi' }, 'Dokumen resmi DJKA'),
+        h('p', {}, 'Keempat keputusan ditetapkan oleh Direktorat Jenderal Perkeretaapian (DJKA), Kementerian Perhubungan. Tautan berikut membuka berkas PDF asli di situs resmi DJKA:'),
+        h('ul', { class: 'doc-links' }, DOCS.map((d) =>
+          h('li', {},
+            h('a', {
+              href: d.url, target: '_blank', rel: 'noopener noreferrer',
+              // explicit accessible name: the two text spans are laid out side by side, so a
+              // reader would otherwise announce "2026GAPEKA Jawa".
+              'aria-label': 'KP-DJKA ' + d.no + ' Tahun ' + d.year + ' — GAPEKA ' + d.region + ' (PDF, buka di tab baru)',
+            },
+              h('span', { class: 'doc-name' }, 'KP-DJKA ' + d.no + ' Tahun ' + d.year), ' ',
+              h('span', { class: 'doc-region' }, 'GAPEKA ' + d.region), ' ',
+              h('span', { class: 'doc-ext', 'aria-hidden': 'true' }, 'PDF ↗'))))),
+        h('p', { class: 'small muted' }, 'Sumber: djka.kemenhub.go.id. Jika tautan berubah sewaktu-waktu, cari "KP DJKA ' + DOCS[0].no + ' Tahun ' + DOCS[0].year + '" pada situs resmi tersebut.'),
 
         h('h2', { id: 'tentang-lingkup' }, 'Ruang lingkup data'),
         h('p', {}, 'Data mencakup perjalanan kereta api penumpang dan dinas di Jawa, Sumatera, serta wilayah operasi lain yang tercantum pada dokumen. Setiap perjalanan dikelompokkan ke dalam kategori layanan:'),

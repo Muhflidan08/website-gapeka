@@ -2,6 +2,8 @@ const express = require('express');
 const { likeEsc } = require('../util');
 const { AREAS } = require('../constants');
 const { resolveVersionId, hasVersioning } = require('../versioning');
+const { matchStations } = require('../station-match');
+const STOP_KINDS = "('start','end','stop','stop_unscheduled')";
 module.exports = (db) => {
   const r = express.Router();
   r.get('/stats', (req, res) => {
@@ -45,6 +47,43 @@ module.exports = (db) => {
     const tr = Object.fromEntries(db.prepare('SELECT area,COUNT(*) c FROM train_areas GROUP BY area').all().map((x) => [x.area, x.c]));
     const st = Object.fromEntries(db.prepare('SELECT area,COUNT(*) c FROM stations WHERE in_schedules=1 AND area IS NOT NULL GROUP BY area').all().map((x) => [x.area, x.c]));
     res.json(Object.entries(AREAS).filter(([k]) => tr[k] || st[k]).map(([code, [name, island]]) => ({ code, name, island, trains: tr[code] || 0, stations: st[code] || 0 })));
+  });
+  // "Where should this search go?" The quick search box and the home-page search ask this before
+  // leaving for the schedule: a query that unambiguously names a station is a station lookup, not a
+  // train search. Resolution uses the same matcher as the timetable, so what this says is a station
+  // is exactly what `origin`/`dest` accept later.
+  r.get('/resolve', (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (!q) return res.json({ query: q, kind: 'empty', station: null });
+    const versioned = hasVersioning(db);
+    const version = resolveVersionId(db, req.query.version);
+    const stations = matchStations(db, q).filter((s) => {
+      const row = db.prepare('SELECT in_schedules FROM stations WHERE id=?').get(s.id);
+      return row && row.in_schedules === 1;
+    });
+    const like = likeEsc(q);
+    const trains = db.prepare(versioned
+      ? `SELECT COUNT(*) c FROM trains WHERE (name LIKE ? ESCAPE '\\' OR no LIKE ? ESCAPE '\\') AND category!='dinas' AND version_id=?`
+      : `SELECT COUNT(*) c FROM trains WHERE (name LIKE ? ESCAPE '\\' OR no LIKE ? ESCAPE '\\') AND category!='dinas'`)
+      .get(like, like, ...(versioned ? [version] : [])).c;
+    let station = stations.find((s) => s.code.toLowerCase() === q.toLowerCase());
+    if (!station) station = stations.find((s) => s.name.toLowerCase() === q.toLowerCase());
+    // No exact match: a sole prefix match is unambiguous enough to be a station lookup ("Jeruk" ->
+    // Jeruklegi) — but only when no train also matches. "Argo" prefixes Argopuro yet also names 54
+    // trains, and guessing the station there would hide the actual answer.
+    if (!station && !trains && stations.length === 1) station = stations[0];
+    // An exact station always wins; otherwise station + train matches are one mixed result list.
+    const kind = station ? 'station' : (trains && stations.length ? 'mixed' : stations.length ? 'stations' : trains ? 'trains' : 'none');
+    const count = (id) => db.prepare(versioned
+      ? `SELECT COUNT(DISTINCT t.id) c FROM stops s JOIN trains t ON t.id=s.train_id WHERE s.station_id=? AND t.version_id=? AND s.version_id=? AND t.category!='dinas' AND s.kind IN ${STOP_KINDS}`
+      : `SELECT COUNT(DISTINCT t.id) c FROM stops s JOIN trains t ON t.id=s.train_id WHERE s.station_id=? AND t.category!='dinas' AND s.kind IN ${STOP_KINDS}`)
+      .get(...(versioned ? [id, version, version] : [id])).c;
+    res.json({
+      query: q, kind,
+      station: station ? { code: station.code, name: station.name, area: station.area || null, trains: count(station.id) } : null,
+      stations: stations.slice(0, 5).map((s) => ({ code: s.code, name: s.name, area: s.area || null })),
+      trains,
+    });
   });
   r.get('/autocomplete', (req, res) => {
     const q = String(req.query.q || '').trim(); if (q.length < 2) return res.json({ trains: [], stations: [] });

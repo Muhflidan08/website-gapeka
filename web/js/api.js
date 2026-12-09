@@ -1,5 +1,5 @@
 import { getVersion } from './version.js';
-const VERSIONED_PREFIXES = ['/stats', '/categories', '/classes', '/areas', '/autocomplete', '/trains', '/stations', '/versions'];
+const VERSIONED_PREFIXES = ['/stats', '/categories', '/classes', '/areas', '/autocomplete', '/resolve', '/trains', '/stations', '/journeys', '/versions'];
 function shouldVersion(path) { return VERSIONED_PREFIXES.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?')); }
 // Fetch API wrapper. All data comes from the backend JSON API.
 export async function api(path, params = {}, opts = {}) {
@@ -15,7 +15,7 @@ export async function api(path, params = {}, opts = {}) {
   try { res = await fetch(url, opts.method ? { method: opts.method, headers: { 'content-type': 'application/json', 'x-requested-with': 'gapeka' }, body: opts.body ? JSON.stringify(opts.body) : undefined } : undefined); } catch { throw new Error('Tidak dapat terhubung ke server.'); }
   let body = null;
   try { body = await res.json(); } catch { /* ignore */ }
-  if (!res.ok) { if (res.status === 401 && !path.startsWith('/auth/')) document.dispatchEvent(new CustomEvent('unauthorized')); const e = new Error((body && body.error) || 'Terjadi kesalahan (' + res.status + ')'); e.status = res.status; e.field = body && body.field; e.code = body && body.code; throw e; }
+  if (!res.ok) { if (res.status === 401 && !path.startsWith('/auth/')) document.dispatchEvent(new CustomEvent('unauthorized')); const e = new Error((body && body.error) || 'Terjadi kesalahan (' + res.status + ')'); e.status = res.status; e.field = body && body.field; e.code = body && body.code; e.data = body; e.retryAfter = Number(res.headers.get('retry-after')) || 0; throw e; }
   return body;
 }
 const cache = new Map();

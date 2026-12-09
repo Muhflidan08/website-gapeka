@@ -11,7 +11,15 @@ export function ago(iso) {
   return parse(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 export const fullDate = (iso) => parse(iso).toLocaleString('id-ID');
-export const avatar = (u, cls = '') => (u.avatar ? h('img', { class: 'av ' + cls, src: u.avatar, alt: '', loading: 'lazy' }) : h('span', { class: 'av ' + cls, 'aria-hidden': 'true' }, (u.display_name || u.username || '?').trim().charAt(0).toUpperCase()));
+const initials = (u) => (u.display_name || u.username || '?').trim().charAt(0).toUpperCase();
+// A broken/unavailable upload degrades to the initial badge instead of an empty square. The span
+// replaces the <img> in place, so layout and the avatar class survive.
+export const avatar = (u, cls = '') => {
+  if (!u.avatar) return h('span', { class: 'av ' + cls, 'aria-hidden': 'true' }, initials(u));
+  const img = h('img', { class: 'av ' + cls, src: u.avatar, alt: '', loading: 'lazy' });
+  img.addEventListener('error', () => { const s = h('span', { class: 'av ' + cls, 'aria-hidden': 'true' }, initials(u)); img.replaceWith(s); }, { once: true });
+  return img;
+};
 export const profileHref = (u) => '#/u/' + encodeURIComponent(typeof u === 'string' ? u : u.username);
 export const postHref = (id) => '#/post/' + id;
 export function captionNodes(text) {

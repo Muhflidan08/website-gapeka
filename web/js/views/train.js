@@ -1,6 +1,8 @@
 import { api } from '../api.js';
 import { favButton } from '../session.js';
 import { h, clear, put, setTitle, skeleton, errorBox, crumbs, time, timeText, dwell, stationHref, REGION, CAT } from '../ui.js';
+import { downloadCsv, printPage, slug, stamp } from '../export.js';
+
 export default async function train(main, id, alive) {
   const box = h('div', { class: 'wrap min-h' }); main.append(box); box.append(skeleton(4));
   let t; try { t = await api('/trains/' + encodeURIComponent(id)); } catch (e) { clear(box).append(h('div', { class: 'section' }, e.status === 404 ? h('div', { class: 'empty' }, h('h1', { text: 'KA tidak ditemukan' }), h('a', { class: 'btn', href: '#/jadwal' }, 'Ke daftar jadwal')) : errorBox(e))); return; }
@@ -30,16 +32,33 @@ export default async function train(main, id, alive) {
     h('span', { class: 'tm' }, s.kind === 'pass' ? 'lintas ' + timeText(s.dep || s.arr, s.day_dep ?? s.day_arr) : s.arr && s.dep && s.arr !== s.dep ? s.arr + '–' + s.dep : timeText(s.dep || s.arr, s.day_dep ?? s.day_arr)),
     h('a', { href: stationHref(s.code) }, s.name || s.code), h('span', { class: 'muted small' }, s.label))));
   const panes = { tabel: table, rute: route };
-  const pane = h('div', {}); const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const pane = h('div', {}); const tabs = h('div', { class: 'tabs no-print', role: 'tablist' });
   const show = (k) => { clear(pane).append(panes[k]); tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === k))); };
   [['tabel', 'Tabel jadwal'], ['rute', 'Visualisasi rute']].forEach(([k, l]) => tabs.append(h('button', { role: 'tab', 'data-k': k, onclick: () => show(k) }, l)));
+  const csvCols = [
+    { key: 'no_ka', label: 'no_ka' }, { key: 'nama_ka', label: 'nama_ka' }, { key: 'relasi', label: 'relasi' },
+    { key: 'seq', label: 'seq' }, { key: 'kode_stasiun', label: 'kode_stasiun' }, { key: 'nama_stasiun', label: 'nama_stasiun' },
+    { key: 'wilayah', label: 'wilayah' }, { key: 'jenis', label: 'jenis' }, { key: 'datang', label: 'datang' },
+    { key: 'hari_datang', label: 'hari_datang' }, { key: 'berangkat', label: 'berangkat' }, { key: 'hari_berangkat', label: 'hari_berangkat' },
+    { key: 'catatan', label: 'catatan' },
+  ];
+  const csvRows = () => t.stops.map((s) => ({
+    no_ka: t.no, nama_ka: t.name, relasi: t.relasi || '', seq: s.seq,
+    kode_stasiun: s.code, nama_stasiun: s.name || '', wilayah: s.area || '',
+    jenis: s.label || s.kind, datang: s.arr || '', hari_datang: s.day_arr ?? '',
+    berangkat: s.dep || '', hari_berangkat: s.day_dep ?? '', catatan: s.note || '',
+  }));
   const head = h('div', { class: 'card', style: 'margin-top:1rem' },
     h('div', { class: 'row between' },
       h('div', { style: 'min-width:0' },
         h('div', { class: 'chips', style: 'margin-bottom:.4rem' }, h('span', { class: 'badge cat' }, CAT[t.category] || t.category), t.class ? h('span', { class: 'badge' }, t.class) : null, t.facultative ? h('span', { class: 'badge fak' }, 'Fakultatif') : null),
         h('h1', { style: 'margin:0;font-size:1.7rem' }, t.name, ' ', h('span', { class: 'muted', style: 'font-size:1.1rem' }, '(' + t.no + ')')),
         h('p', { class: 'muted small', style: 'margin:.35rem 0 0' }, t.origin_name + ' → ' + t.dest_name)),
-      h('div', { class: 'row' }, favButton('train', t.id, { inline: true, name: t.name }), h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/jadwal') }, '← Kembali'))),
+      h('div', { class: 'row no-print' },
+        h('button', { class: 'btn ghost sm', type: 'button', onclick: () => downloadCsv('ka-' + slug(t.no + '-' + t.name) + '-' + stamp() + '.csv', csvCols, csvRows()) }, '⬇ Ekspor CSV'),
+        h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'),
+        favButton('train', t.id, { inline: true, name: t.name }),
+        h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/jadwal') }, '← Kembali'))),
     h('div', { class: 'row', style: 'gap:1.6rem;margin-top:1.1rem;padding-top:1.1rem;border-top:1px solid var(--border)' },
       h('div', {}, h('div', { class: 'small muted' }, 'Berangkat'), h('div', { class: 'stat-mini' }, t.dep || '–')),
       h('div', {}, h('div', { class: 'small muted' }, 'Tiba'), h('div', { class: 'stat-mini' }, t.arr || '–')),

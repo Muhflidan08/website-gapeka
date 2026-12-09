@@ -113,6 +113,84 @@ export default async function akun(main, _p, alive) {
     field('Tanggal lahir', h('input', { type: 'date', name: 'birthdate', value: u.birthdate || '', max: new Date().toISOString().slice(0, 10) }), 'Tidak ditampilkan di profil publik.'),
     msgP, h('div', { class: 'full' }, h('button', { class: 'btn', type: 'submit' }, 'Simpan profil')));
 
+  // ---- Email status + change (shown first on the Keamanan tab)
+  const emailBody = h('div', {});
+  const drawEmail = () => {
+    clear(emailBody);
+    // -- change form (always available; a saved address resets verification)
+    const msgE = h('div', { class: 'ferr', role: 'alert' });
+    const current = h('input', { type: 'email', name: 'email', value: u.email || '', required: true, autocomplete: 'email', maxlength: 320, 'aria-label': 'Alamat email' });
+    const saveE = h('button', { class: 'btn', type: 'submit' }, 'Simpan email');
+    const ef = h('form', { class: 'acct-form', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault(); msgE.className = 'ferr'; msgE.textContent = ''; current.removeAttribute('aria-invalid');
+      const v = current.value.trim();
+      if (!v) { msgE.textContent = 'Isi alamat email.'; current.focus(); return; }
+      if (v.toLowerCase() === String(u.email).toLowerCase()) { msgE.className = 'ferr fok'; msgE.textContent = 'Email tidak berubah.'; return; }
+      saveE.disabled = true;
+      try {
+        u = await send('PATCH', '/profile', { email: v });
+        await refresh(); if (!alive()) return;
+        toast('Email diperbarui');
+        drawEmail();
+        // Verification was reset for the new address: offer the link right away.
+        const resend = h('button', { class: 'btn sm', type: 'button' }, 'Kirim tautan verifikasi');
+        resend.addEventListener('click', async () => {
+          resend.disabled = true;
+          try { const r = await send('POST', '/auth/verify/resend', {}); toast(r.message || 'Tautan verifikasi dikirim.'); }
+          catch (x) { toast(x.message); resend.disabled = false; }
+        });
+        put(emailBody, h('div', { class: 'ferr fok', role: 'status' }, 'Email disimpan. Verifikasi alamat baru dengan mengirim tautan verifikasi.'),
+          h('div', { class: 'row' }, resend));
+      } catch (x) {
+        msgE.textContent = x.message;
+        if (x.field === 'email') { current.setAttribute('aria-invalid', 'true'); current.focus(); }
+        saveE.disabled = false;
+      }
+    } },
+      field('Alamat email', current, 'Ganti email akan membatalkan verifikasi dan tautan lama; alamat harus unik.'),
+      msgE, h('div', { class: 'full' }, saveE));
+
+    if (u.email_verified) {
+      put(emailBody, h('p', { class: 'small' }, h('span', { class: 'badge ok' }, 'Terverifikasi'), ' ', u.email),
+        h('p', { class: 'small muted' }, 'Alamat email Anda sudah terverifikasi.'), ef);
+      return;
+    }
+    const btn = h('button', { class: 'btn sm', type: 'button' }, 'Kirim tautan verifikasi');
+    const msg = h('div', { class: 'ferr', role: 'status' });
+    let timer = null;
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+    const base = 'Kirim tautan verifikasi';
+    const startCooldown = (wait) => {
+      let n = Math.ceil(Number(wait) || 0);
+      btn.disabled = true; btn.textContent = 'Coba lagi (' + n + 's)';
+      stop();
+      timer = setInterval(() => {
+        if (!alive()) { stop(); return; }
+        n -= 1;
+        if (n <= 0) { stop(); btn.textContent = base; btn.disabled = false; } else btn.textContent = 'Coba lagi (' + n + 's)';
+      }, 1000);
+    };
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true; msg.className = 'ferr'; msg.textContent = '';
+      try {
+        const r = await send('POST', '/auth/verify/resend', {});
+        msg.className = 'ferr fok'; msg.textContent = r.message || 'Tautan verifikasi telah dikirim.';
+        btn.disabled = false;
+      } catch (x) {
+        if (x.status === 409) { u.email_verified = true; await refresh(); if (alive()) drawEmail(); toast('Email sudah terverifikasi'); return; }
+        msg.className = 'ferr'; msg.textContent = x.message;
+        // The limiter also answers 429 with only Retry-After; the cooldown endpoint sends retry_after.
+        const wait = Number(x.data && x.data.retry_after) || Number(x.retryAfter) || 0;
+        if (wait > 0) startCooldown(wait); else btn.disabled = false;
+      }
+    });
+    put(emailBody, h('p', { class: 'small' }, h('span', { class: 'badge' }, 'Belum terverifikasi'), ' ', u.email),
+      h('p', { class: 'small muted' }, 'Verifikasi membantu memastikan Anda dapat menerima email (termasuk tautan atur ulang kata sandi). Anda tetap dapat memakai semua fitur tanpa verifikasi.'),
+      h('div', { class: 'row' }, btn), msg, ef);
+  };
+  drawEmail();
+
   // ---- Keamanan tab
   const msgW = h('div', { class: 'ferr', role: 'alert' });
   const pw = h('form', { class: 'acct-form', novalidate: true, onsubmit: async (e) => {
@@ -206,7 +284,9 @@ export default async function akun(main, _p, alive) {
       h('section', { class: 'acct-card' }, h('h2', {}, 'Informasi profil'), h('p', { class: 'sub' }, 'Nama, bio, dan detail pribadi. Detail seperti jenis kelamin dan tanggal lahir tidak tampil di profil publik.'), fp),
       h('section', { class: 'acct-card' }, h('h2', {}, 'Foto'), h('p', { class: 'sub' }, 'Gunakan tombol Ganti dan Hapus pada sampul atau foto profil di atas. JPEG/PNG/WebP/GIF, maks 8 MB; metadata lokasi dihapus otomatis.')),
     ),
-    keamanan: h('div', { class: 'acct-body' }, h('section', { class: 'acct-card' }, h('h2', {}, 'Ubah kata sandi'), h('p', { class: 'sub' }, 'Setelah diganti, semua perangkat lain otomatis dikeluarkan.'), pw)),
+    keamanan: h('div', { class: 'acct-body' },
+      h('section', { class: 'acct-card' }, h('h2', {}, 'Email'), h('p', { class: 'sub' }, 'Alamat email akun dan status verifikasinya. Mengubah email membatalkan verifikasi dan tautan lama.'), emailBody),
+      h('section', { class: 'acct-card' }, h('h2', {}, 'Ubah kata sandi'), h('p', { class: 'sub' }, 'Setelah diganti, semua perangkat lain otomatis dikeluarkan.'), pw)),
     sesi: h('div', { class: 'acct-body' }, h('section', { class: 'acct-card' }, h('h2', {}, 'Sesi aktif'), h('p', { class: 'sub' }, 'Detail sesi perangkat ini dan kontrol keluar.'), sessBody)),
     teman: h('div', { class: 'acct-body' },
       h('section', { class: 'acct-card' }, h('h2', {}, 'Permintaan pertemanan masuk'), h('p', { class: 'sub' }, 'Permintaan yang menunggu konfirmasi Anda.'), requestsBox),

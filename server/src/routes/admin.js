@@ -15,6 +15,7 @@ module.exports = (db, appdb) => {
   r.use(requireRole('admin'));
   r.use('/data/coords', require('./admin-coords')(db, appdb));
   r.use('/data', require('./admin-data')(db, appdb));
+  r.use('/versions', require('./admin-versions')(db, appdb));
   const A = (req, action, target, m) => audit(appdb, req.user.id, action, target, m);
 
   // ---- moderation primitives (shared by direct actions and report handling)

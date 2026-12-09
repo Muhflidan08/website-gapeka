@@ -9,7 +9,7 @@
   "scripts": {
     "import": "node src/db/import.js",
     "start": "node src/index.js",
-    "test": "node test/smoke.js && node test/auth.js && node test/community.js && node test/data.js && node test/coords.js && node test/coords-admin.js && node test/routes.js && node test/migrate.js && node test/versioning-migration.js",
+    "test": "node test/smoke.js && node test/auth.js && node test/env.js && node test/email.js && node test/avatar.js && node test/community.js && node test/data.js && node test/coords.js && node test/coords-admin.js && node test/admin-versions.js && node test/routes.js && node test/search-dataset.js && node test/resolve.js && node test/journeys.js && node test/departures.js && node test/pagination.js && node test/watchlist.js && node test/migrate.js && node test/versioning-migration.js",
     "create-admin": "node src/cli/create-admin.js",
     "coords": "node src/cli/coords.js"
   },

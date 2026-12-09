@@ -45,7 +45,7 @@ function normalize(entity, data) {
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const diff = (old, now, fields) => fields.filter((f) => !same(old[f] ?? null, now[f] ?? null));
 
-function buildPlan(db, norm, mode) {
+function buildPlan(db, norm, mode, version = null) {
   const rows = [], ops = { stations: [], trains: [], schedules: [] };
   const counts = { create: 0, update: 0, unchanged: 0, skip_duplicate: 0, error: 0 };
   const add = (r) => { rows.push(r); counts[r.action]++; };
@@ -75,7 +75,10 @@ function buildPlan(db, norm, mode) {
     const key = id || (value.no || '(kosong)');
     if (errs.length) { add({ n, entity: 'train', key, action: 'error', errors: errs }); continue; }
     seenT.set(id, n);
-    const old = D.trainRow(db, id); planTrains.add(id);
+    const old = D.trainRow(db, id, version); if (!old || !version) planTrains.add(id);
+    // Train ids are globally unique (primary key). A copy for another version would collide, so
+    // that has to be spelled out instead of failing at INSERT time.
+    if (version && !old && D.trainRow(db, id)) { add({ n, entity: 'train', key, action: 'error', errors: ['ID ' + id + ' sudah dipakai versi lain. Gunakan ID baru (mis. ' + id + '#V' + version + ').'] }); continue; }
     let action, changes = [];
     if (!old) action = 'create'; else if (mode === 'add_only') action = 'skip_duplicate'; else { changes = diff(old, value, D.TRAIN_FIELDS); action = changes.length ? 'update' : 'unchanged'; }
     if (action === 'create' || action === 'update') ops.trains.push({ id, value, create: action === 'create' });
@@ -86,16 +89,16 @@ function buildPlan(db, norm, mode) {
   const groups = new Map();
   for (const r of [...norm.schedules, ...embedded]) { const id = String(r.train_id || '').trim(); if (!groups.has(id)) groups.set(id, []); groups.get(id).push(r); }
   for (const [id, list] of groups) {
-    const n = list[0].__row, existing = D.trainRow(db, id);
+    const n = list[0].__row, existing = D.trainRow(db, id, version);
     const miss = (m) => add({ n, entity: 'schedule', key: id || '(kosong)', action: 'error', errors: [m] });
     if (!id) { miss('train_id kosong.'); continue; }
     if (!existing && !planTrains.has(id)) { miss('KA ' + id + ' tidak ada di database maupun di berkas ini.'); continue; }
-    if (existing && mode === 'add_only' && D.stopsOf(db, id).length) { add({ n, entity: 'schedule', key: id, action: 'skip_duplicate', errors: [], changes: [] }); continue; }
+    if (existing && mode === 'add_only' && D.stopsOf(db, id, version).length) { add({ n, entity: 'schedule', key: id, action: 'skip_duplicate', errors: [], changes: [] }); continue; }
     list.sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0) || 0);
     const seqs = list.map((r) => Number(r.seq)).filter((x) => Number.isFinite(x)); if (seqs.length === list.length && new Set(seqs).size !== seqs.length) { miss('Nomor urut (seq) ganda pada jadwal ' + id + '.'); continue; }
     const { stops, errors, warnings } = D.cleanStops(list, lookup);
     if (errors.length) { add({ n, entity: 'schedule', key: id, action: 'error', errors: errors.slice(0, 10).map((e) => (e.row ? 'Baris ' + e.row + ': ' : '') + e.message) }); continue; }
-    const cur = existing ? D.stopsOf(db, id) : [];
+    const cur = existing ? D.stopsOf(db, id, version) : [];
     const norm2 = (x) => x.map((s) => [s.code, s.arr || null, s.dep || null, s.kind, s.note || null]);
     if (existing && same(norm2(cur), norm2(stops))) { add({ n, entity: 'schedule', key: id, action: 'unchanged', errors: [], changes: [] }); continue; }
     ops.schedules.push({ train_id: id, stops });
@@ -104,10 +107,10 @@ function buildPlan(db, norm, mode) {
   return { rows, counts, ops, total: rows.length };
 }
 
-function applyPlan(db, plan, actor, importId) {
+function applyPlan(db, plan, actor, importId, version = null) {
   const affected = new Set();
   for (const s of plan.ops.stations) D.saveStation(db, actor, s, { source: 'import', import_id: importId });
-  for (const t of plan.ops.trains) D.saveTrain(db, actor, t.id, t.value, { source: 'import', import_id: importId });
+  for (const t of plan.ops.trains) D.saveTrain(db, actor, t.id, t.value, { source: 'import', import_id: importId, version });
   for (const s of plan.ops.schedules) { D.replaceStops(db, actor, s.train_id, s.stops, { source: 'import', import_id: importId }); affected.add(s.train_id); }
   D.refreshStationFlags(db);
 }

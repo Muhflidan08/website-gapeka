@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { promisify } = require('util');
+const { url } = require('./uploads');
 const scrypt = promisify(crypto.scrypt);
 const N = 16384, R = 8, P = 1, KEYLEN = 64;
 // Session lifetime is configurable; 7 days by default.
@@ -65,7 +66,7 @@ function sessions(appdb) {
       if (t) {
         const row = find.get(sha256(t));
         if (row && row.expires_at > Date.now() && row.status === 'active') {
-          req.user = { id: row.id, email: row.email, username: row.username, display_name: row.display_name, role: row.role, avatar: row.avatar };
+          req.user = { id: row.id, email: row.email, username: row.username, display_name: row.display_name, role: row.role, avatar: url(row.avatar) };
         } else if (row) {
           // Keep the row briefly so the next request can report "session expired" (useful UX),
           // then let the periodic sweep remove it.
@@ -92,4 +93,27 @@ function csrfGuard(req, res, next) {
   if (o) { try { if (new URL(o).host !== req.get('host')) return res.status(403).json({ error: 'Permintaan ditolak (origin).' }); } catch { return res.status(403).json({ error: 'Permintaan ditolak (origin).' }); } }
   next();
 }
-module.exports = { hashPassword, verifyPassword, sha256, newToken, sessions, requireAuth, requireRole, csrfGuard, parseCookies, SESSION_MS };
+// ---- email verification (soft): an account works before confirming; confirming only records the time.
+// A verification link is bound to (user, current email), so changing the email invalidates old links.
+const VERIFY_TTL_MS = 24 * 3600 * 1000;
+const VERIFY_RESEND_MS = 60 * 1000;   // one link per minute per account
+// better-sqlite3 binds Date via .valueOf(); millisecond timestamps are stored as integers.
+const issueVerify = (appdb, user) => {
+  const token = newToken();
+  appdb.prepare('UPDATE email_verifications SET used=1 WHERE user_id=? AND used=0').run(user.id);
+  appdb.prepare('INSERT INTO email_verifications (token_hash,user_id,email,expires_at,used,sent_at) VALUES (?,?,?,?,0,?)')
+    .run(sha256(token), user.id, user.email, Date.now() + VERIFY_TTL_MS, Date.now());
+  return token;
+};
+const findVerify = (appdb, token) => {
+  if (!token) return null;
+  const row = appdb.prepare('SELECT * FROM email_verifications WHERE token_hash=? AND used=0').get(sha256(token));
+  return row && row.expires_at > Date.now() ? row : null;
+};
+// How long until the user may request another link (0 when allowed now).
+const verifyCooldown = (appdb, userId) => {
+  const last = appdb.prepare('SELECT MAX(sent_at) t FROM email_verifications WHERE user_id=?').get(userId).t || 0;
+  return Math.max(0, last + VERIFY_RESEND_MS - Date.now());
+};
+module.exports = { hashPassword, verifyPassword, sha256, newToken, sessions, requireAuth, requireRole, csrfGuard, parseCookies, SESSION_MS,
+  VERIFY_TTL_MS, VERIFY_RESEND_MS, issueVerify, findVerify, verifyCooldown };

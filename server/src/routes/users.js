@@ -10,6 +10,8 @@ const P = require('../people');
 const { int } = require('../util');
 const GENDERS = ['laki-laki', 'perempuan', 'tidak-disebutkan'];
 const USERNAME = /^[A-Za-z0-9_]{3,24}$/;
+// Same rule as registration (routes/auth.js): no spaces, a dot-separated domain.
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 module.exports = (appdb) => {
   const r = express.Router();
   const act = limiter({ windowMs: 60e3, max: 60, key: (req) => 'u' + (req.user ? req.user.id : req.ip) });
@@ -20,7 +22,7 @@ module.exports = (appdb) => {
     role: u.role === 'admin' ? 'admin' : 'user', joined_at: u.created_at, ...counts(u.id), is_me: !!viewer && viewer.id === u.id,
     is_following: !!viewer && !!appdb.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(viewer.id, u.id),
     friend_status: F.statusFor(appdb, viewer && viewer.id, u.id) });
-  const privateView = (u) => ({ ...publicView(u, { id: u.id }), email: u.email, gender: u.gender || '', birthplace: u.birthplace || '', birthdate: u.birthdate || '', friend_requests_incoming: F.pendingIn(appdb, u.id) });
+  const privateView = (u) => ({ ...publicView(u, { id: u.id }), email: u.email, email_verified: !!u.email_verified_at, gender: u.gender || '', birthplace: u.birthplace || '', birthdate: u.birthdate || '', friend_requests_incoming: F.pendingIn(appdb, u.id) });
 
   r.get('/users/active', (req, res) => {
     const rows = appdb.prepare(`SELECT u.username,u.display_name,u.avatar,
@@ -79,16 +81,38 @@ module.exports = (appdb) => {
       if (appdb.prepare('SELECT 1 FROM users WHERE username=? COLLATE NOCASE AND id!=?').get(v, cur.id)) throw httpError(409, 'Username sudah dipakai.', 'username');
       set.username = v;
     }
-    if (b.bio !== undefined) { const v = String(b.bio).trim(); if (v.length > 300) throw httpError(400, 'Bio maksimal 300 karakter.', 'bio'); set.bio = v || null; }
-    if (b.gender !== undefined) { const v = String(b.gender); if (v && !GENDERS.includes(v)) throw httpError(400, 'Jenis kelamin tidak valid.', 'gender'); set.gender = v || null; }
+    if (b.bio !== undefined) { const v = String(b.bio).trim(); if (v.length > 300) throw httpError(400, 'Bio maksimal 300 karakter.', 'bio'); set.bio = v || null; }    if (b.gender !== undefined) { const v = String(b.gender); if (v && !GENDERS.includes(v)) throw httpError(400, 'Jenis kelamin tidak valid.', 'gender'); set.gender = v || null; }
     if (b.birthplace !== undefined) { const v = String(b.birthplace).trim(); if (v.length > 60) throw httpError(400, 'Tempat lahir maksimal 60 karakter.', 'birthplace'); set.birthplace = v || null; }
     if (b.birthdate !== undefined) {
       const v = String(b.birthdate).trim();
       if (v) { const d = new Date(v + 'T00:00:00Z'); if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(d) || d.toISOString().slice(0, 10) !== v || d > new Date() || d.getUTCFullYear() < 1900) throw httpError(400, 'Tanggal lahir tidak valid.', 'birthdate'); }
       set.birthdate = v || null;
     }
+    // Changing the address invalidates the old verification and reset links: both were sent to an
+    // address the account no longer owns. Verification is reset so the new address must be proven.
+    let newEmail = null;
+    if (b.email !== undefined) {
+      const v = String(b.email).trim();
+      if (!EMAIL.test(v)) throw httpError(400, 'Format email tidak valid.', 'email');
+      if (v.toLowerCase() !== String(cur.email).toLowerCase()) {
+        if (appdb.prepare('SELECT 1 FROM users WHERE email=? COLLATE NOCASE AND id!=?').get(v, cur.id)) throw httpError(409, 'Email sudah dipakai akun lain.', 'email');
+        newEmail = v;
+        set.email = v;
+      }
+    }
     const keys = Object.keys(set);
-    if (keys.length) { appdb.prepare(`UPDATE users SET ${keys.map((k) => k + '=@' + k).join(',')} WHERE id=@id`).run({ ...set, id: cur.id }); if (set.username) audit(appdb, cur.id, 'username_change', cur.username + ' -> ' + set.username); }
+    if (keys.length) {
+      appdb.transaction(() => {
+        appdb.prepare(`UPDATE users SET ${keys.map((k) => k + '=@' + k).join(',')} WHERE id=@id`).run({ ...set, id: cur.id });
+        if (newEmail) {
+          appdb.prepare('UPDATE users SET email_verified_at=NULL WHERE id=?').run(cur.id);
+          appdb.prepare('UPDATE email_verifications SET used=1 WHERE user_id=? AND used=0').run(cur.id);
+          appdb.prepare('UPDATE password_resets SET used=1 WHERE user_id=? AND used=0').run(cur.id);
+          audit(appdb, cur.id, 'email_change', 'user:' + cur.id, { from: cur.email, to: newEmail });
+        }
+      })();
+      if (set.username) audit(appdb, cur.id, 'username_change', cur.username + ' -> ' + set.username);
+    }
     res.json(privateView(me(req)));
   });
   const imageRoute = (field, opts) => {

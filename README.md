@@ -6,7 +6,7 @@ gapeka/
   tools/       parser dokumen sumber -> JSON (parse_*.py, build.py, crosscheck.py)
   server/      backend Node.js + Express + SQLite (better-sqlite3)
     src/db/schema.sql, import.js     skema dan importer
-    src/routes/                      trains, stations, meta
+    src/routes/                      trains, stations, journeys, dataset, meta
     test/smoke.js                    uji API
   web/         frontend vanilla HTML/CSS/JS (SPA hash-router), dilayani oleh server yang sama
   DATA_GAPS.md catatan data yang belum lengkap
@@ -23,7 +23,7 @@ Prasyarat:
 cd server
 npm install
 npm run import     # membangun server/data/gapeka.db dari ../data/*.json
-npm test           # menjalankan seluruh pengujian Node (smoke, auth, community, data, coords, coords-admin, routes)
+npm test           # menjalankan seluruh pengujian Node (smoke, auth, env, email, avatar, community, data, coords, coords-admin, admin-versions, routes, search-dataset, resolve, journeys, departures, pagination, watchlist, migrate, versioning-migration)
 npm start          # http://localhost:3000  (API di /api, situs di /)
 ```
 
@@ -42,8 +42,20 @@ Catatan:
 cd server
 npm test
 ```
-`npm test` menjalankan: `node test/smoke.js && node test/auth.js && node test/community.js && node test/data.js && node test/coords.js && node test/coords-admin.js && node test/routes.js && node test/migrate.js && node test/versioning-migration.js`.
+`npm test` menjalankan seluruh suite:
+`node test/smoke.js && node test/auth.js && node test/env.js && node test/email.js && node test/avatar.js && node test/community.js && node test/data.js && node test/coords.js && node test/coords-admin.js && node test/admin-versions.js && node test/routes.js && node test/search-dataset.js && node test/resolve.js && node test/journeys.js && node test/departures.js && node test/pagination.js && node test/watchlist.js && node test/migrate.js && node test/versioning-migration.js`.
+
+- `test/journeys.js` — `GET /api/journeys`: KA langsung, sambungan satu transit, urutan, arah terbalik, mode, stasiun tak dikenal, jam berangkat, batas waktu tunggu, lintas hari, tidak ada KA barang/dinas.
+- `test/search-dataset.js` — `GET /api/resolve` dan unduhan `/api/stations/dataset` (CSV/JSON, validasi parameter, nama berkas).
+- `test/resolve.js` — resolusi pencarian untuk kode/nama persis, huruf besar-kecil, dan awalan.
+- `test/avatar.js` — login dan `/auth/me` mengembalikan URL `/uploads/...`, bukan nama berkas mentah.
+- `test/departures.js` — perhitungan "KA berikutnya".
+- `test/pagination.js` — pembagian halaman daftar jadwal stasiun (batas halaman, ukuran 10/25/50, daftar kosong).
+- `test/watchlist.js` — penyimpanan rencana di perangkat: data rusak, duplikat, batas 8.
+
+Masing-masing juga bisa dijalankan sendiri dengan `node test/<nama>.js`.
 Pengujian ini memakai database sementara sesuai implementasi test (bukan `gapeka.db`/`app.db` produksi). Pastikan dependensi sudah terpasang (`npm install`) dan Node.js LTS tersedia.
+`test/routes.js` juga memeriksa aset PWA: manifest valid (nama, `display`, scope, ikon 512 + maskable, shortcut), `sw.js` benar-benar skrip service worker, dan `js/pwa.js` tersedia.
 
 ## Backup & restore
 - **Backup (disarankan saat server berhenti):** salin `server/data/app.db`, `server/data/gapeka.db`, dan folder `server/uploads/` secara bersamaan. Folder `uploads/` berisi berkas gambar yang dirujuk oleh database aplikasi.
@@ -60,10 +72,22 @@ Butuh Python 3 + python-docx dan dokumen sumber .docx/.md di /mnt/user-data/uplo
 Publik/data:
 - `GET /api` (indeks endpoint), `GET /api/health` (liveness `{ ok, version }`)
 - `GET /api/stats`, `/api/categories`, `/api/classes`, `/api/areas`, `/api/autocomplete?q=`
-- `GET /api/trains?q&category&class&area&region&origin&dest&station&mode=stop|pass&facultative=0|1&sort=name|no|dep|arr&order&page&limit`
+- `GET /api/resolve?q=` — memutuskan tujuan pencarian bebas: `kind = station` (kode/nama persis, atau satu-satunya stasiun yang cocok dan tidak ada KA yang cocok) membawa `station {code,name,area,trains}`; `mixed`/`stations`/`trains`/`none` dipakai UI untuk mengarahkan ke daftar hasil yang tepat. Resolusi memakai pencocok yang sama dengan `origin`/`dest` jadwal.
+- `GET /api/stations/dataset?entity=stations|trains|schedules&format=csv|json` — unduhan data terbuka (hanya jadwal; tanpa data pengguna/komunitas). `GET /api/stations/dataset/meta` memberi versi aktif, kolom, dan jumlah baris. Nama berkas: `gapeka-<entity>-<versi>-<tanggal>.<ext>`.
+- `GET /api/trains?q&category&class&area&region&origin&dest&dep_after&station&mode=stop|pass&facultative=0|1&sort=name|no|dep|arr&order&page&limit`
+  - `origin`/`dest` menerima **kode atau nama stasiun** (boleh daftar dipisah koma). Bila keduanya diisi, hasilnya hanya KA yang benar-benar **berhenti di asal lalu berhenti di tujuan sesuai urutan perjalanan**; tiap baris membawa `seg_dep`/`seg_arr`/`seg_from_code`/`seg_to_code` (jam di stasiun asal/tujuan, bukan jam awal/akhir seluruh rute).
+  - `dep_after=HH:MM` menyaring keberangkatan di stasiun asal (bila hanya `dest` diisi, mengacu pada keberangkatan pertama KA). Nilai jam yang tidak valid diabaikan, bukan error. Respons menyertakan objek `segment` (`from`, `to`, `dep_after`, `resolved_from`, `resolved_to`, `ordered`, `asked_from`, `asked_to`) agar UI bisa menjelaskan kapan stasiun tidak ditemukan atau baru satu sisi yang diisi.
+  - Stasiun yang hanya **melintas** (`kind = pass`) tidak dianggap titik naik/turun.
 - `GET /api/trains/:id` (id mis. `JAWA:14`, URL-encode)
 - `GET /api/stations?q&area&island&unmapped=1&train&page&limit`
-- `GET /api/stations/:code` (KA dikelompokkan per kategori; berhenti vs melintas; `?dinas=1` untuk menyertakan KA dinas)
+- `GET /api/stations/:code` (KA dikelompokkan per kategori; berhenti vs melintas; `?dinas=1` untuk menyertakan KA dinas). Halaman detail juga menampilkan **KA berikutnya dari stasiun ini** (6 keberangkatan terdekat dalam 24 jam; jam yang sudah lewat dianggap besok) dengan tautan langsung ke Rencana.
+- `GET /api/journeys?from&to&after=HH:MM&min_transfer&max_wait&limit&sort=arr|dep&mode=all|direct|transfer` (Rencana Perjalanan)
+  - `from`/`to` wajib (kode atau nama stasiun); bila kosong dibalas `400` dengan field yang kurang. Stasiun dari/menuju yang tidak dikenali tidak memicu error tetapi respons `total: 0` plus `reason` (`origin_not_found` | `dest_not_found` | `same_station`).
+  - Mengembalikan KA **langsung** dan perjalanan **satu kali transit** dalam satu respons. Transit hanya terjadi di **stasiun yang sama** (bukan asal/tujuan), KA leg 1 berbeda dari leg 2, dan leg 1 tidak boleh sudah melewati stasiun tujuan. Hanya KA penumpang (`barang`/`dinas` dikecualikan).
+  - Default: `min_transfer=15` menit, `max_wait=360` menit (maks. 6 jam; rentang 0–1440), `limit=10` (maks. 50), `sort=arr` (tiba paling awal; `dep` = berangkat paling awal). Nilai tidak valid jatuh ke default, bukan error. `after` menyaring jam berangkat di stasiun asal.
+  - Urutan hasil: jam tiba, lalu jumlah transit, lalu durasi, lalu jam berangkat. `duration_minutes` = total perjalanan **termasuk waktu tunggu**; `transfer.wait_minutes` = lama transit. `day_arr` menandai tiba pada hari berikutnya.
+  - Meta: `asked_from`, `asked_to`, `resolved_from/to`, `from`, `to`, `after`, `min_transfer`, `max_wait`, `version`, `mode`.
+  - Tidak ada sambungan antarterminal berbeda (mis. Surabaya Pasarturi ↔ Gubeng) dan hari operasi tidak diperhitungkan (jadwal dianggap pola harian).
 
 Akun/favorit (butuh sesi; mutasi butuh header `X-Requested-With: gapeka`):
 - `POST /api/auth/register|login|logout|forgot|reset|password`, `GET/PATCH /api/auth/me`
@@ -82,21 +106,36 @@ Catatan: rute di atas adalah ringkasan; detail perilaku/parameter mengikuti kode
 ### Fallback API & SPA
 - Path `/api/...` yang ada tetapi **metodenya salah** dibalas `405` + header `Allow` (Express 5 tidak punya penanganan 405 bawaan). Sebelumnya semua kasus ini jatuh ke `404 "Endpoint tidak ditemukan"`. Catatan: pada grup yang router-nya memasang `requireAuth`/`requireRole` di level router (`/api/admin`, `/api/reports`, `/api/notifications`, `/api/comments`), permintaan tanpa sesi/izin yang memadai tetap dibalas `401/403` lebih dulu; `405` muncul setelah pemeriksaan akses lolos.
 - Path `/api/...` yang memang tidak ada tetap `404 { error: "Endpoint tidak ditemukan" }`; di luar `NODE_ENV=production` responsnya ditambah `method`, `path`, dan `hints` (rute terdekat dalam grup yang sama) untuk mempermudah debug.
-- `/favicon.ico` dibalas `204`, dan deep link non-API tanpa ekstensi (mis. `/komunitas`, `/u/<username>`) disajikan `index.html` (SPA). Aset yang hilang seperti `/js/nope.js` tetap `404`.
+- `/favicon.ico` dibalas `204`, dan deep link non-API tanpa ekstensi (mis. `/komunitas`, `/u/<username>`) disajikan `index.html` (SPA). Aset yang hilang seperti `/js/nope.js` tetap `404` (halaman 404 bawaan Express, bukan JSON API).
 - `GET /api` mengelompokkan endpoint per prefix; satu baris per path dengan daftar metode yang didukung.
 
 ## Frontend (tahap 3+)
 Halaman: Beranda `#/`, Jadwal `#/jadwal` (filter/pencarian/sort/paginasi, tampilan List/Card/Table; filter disimpan di URL),
-Detail KA `#/kereta/<id>`, Daftar Stasiun `#/stasiun`, Detail Stasiun `#/stasiun/<kode>`, Tentang `#/tentang`, Panduan `#/panduan`,
+Rencana Perjalanan `#/rencana` (KA langsung + satu transit), Detail KA `#/kereta/<id>`, Daftar Stasiun `#/stasiun`, Detail Stasiun `#/stasiun/<kode>`,
+Tentang `#/tentang`, Panduan `#/panduan`,
 Komunitas `#/komunitas`, Favorit `#/favorit`, Masuk/Daftar/Lupa sandi/Reset `#/masuk`, `#/daftar`, `#/lupa`, `#/reset`,
 Pengaturan akun `#/akun`, Notifikasi `#/notifikasi`, Profil publik `#/u/<username>`, Dashboard admin `#/admin`, dan 404.
 Tema terang adalah default (gelap tersedia lewat tombol ☾/☀, disimpan di perangkat), responsif, skeleton loading, empty/error state,
 autocomplete pencarian cepat (keyboard), riwayat pencarian, dan pemilih versi GAPEKA read-only di navbar.
 
-**Navigasi:** navbar hanya memuat Beranda, Jadwal, Stasiun, dan Komunitas. `Tentang`, `Panduan`, dan `Favorit` pindah ke
+**Pencarian dari navbar dan Beranda:** query yang **persis** berupa kode/nama stasiun — atau satu-satunya stasiun yang cocok saat tidak ada KA yang juga cocok — langsung membuka halaman stasiun (`#/stasiun/<kode>`). Query campuran (mis. "Band", "Argo") tetap ke daftar hasil Jadwal agar jawabannya tidak disembunyikan. `GET /api/resolve` memakai pencocok stasiun yang sama dengan pencarian asal/tujuan, jadi tidak ada perbedaan tafsir.
+
+**Rencana tersimpan:** tombol **☆ Simpan / ★ Tersimpan** di halaman Rencana menyimpan pasangan stasiun ke `localStorage` (tanpa akun, maksimal 8). Beranda menampilkan bagian *Rencana tersimpan* berisi tautan satu klik ke Rencana; bagian disembunyikan bila belum ada yang disimpan. Data tidak dikirim ke server.
+
+**Unduh data terbuka:** panel di Daftar Stasiun menyediakan CSV/JSON untuk stasiun (550), perjalanan KA (3.165), dan jadwal perhentian (36.033) sesuai versi aktif.
+
+**Navigasi:** navbar memuat Beranda, Jadwal, **Rencana**, Stasiun, dan Komunitas. `Tentang`, `Panduan`, dan `Favorit` pindah ke
 dropdown menu di sisi kanan: pengguna masuk melihat *Profil saya · Pengaturan akun · Favorit · Panduan · Tentang · Keluar*
 (tombol admin disisipkan sebelum pemisah untuk akun admin), sedangkan tamu mendapat tombol **Masuk** plus ikon menu berisi
 *Tentang* dan *Panduan*.
+
+**Tautan dokumen resmi:** halaman `#/tentang` memuat bagian *Dokumen resmi DJKA* dengan tautan PDF asli untuk KP-DJKA
+116/2026 (Jawa), 117/2026 (Sumatera Bagian Utara), 118/2026 (Sumatera Bagian Barat), dan 119/2026 (Sumatera Bagian Selatan),
+semuanya mengarah ke `https://djka.kemenhub.go.id/uploads/202611/...` dan dibuka di tab baru (`target="_blank" rel="noopener noreferrer"`).
+Bagian *Fokus dan batasan situs ini* menegaskan cakupan (nomor KA, relasi, jam datang/berangkat, melintas langsung `Ls`) sekaligus
+batasnya: situs ini murni referensi jadwal statis tanpa *live tracking*, *live map*, maupun info dinas lokomotif/rangkaian harian,
+dan jadwal dapat berbeda dari kondisi aktual karena rekayasa pola operasi atau perjalanan luar biasa (PLB). Versi ringkasnya dipakai
+di `<meta name="description">`; footer sengaja dibiarkan ringkas (judul + catatan bahwa situs ini bukan layanan resmi).
 
 **Design system (redesign UI):** `web/css/style.css` memakai token CSS (`--bg`, `--surface`, `--primary` #0066cc, `--ink` navy, radius 12–16, shadow halus),
 dua fonta self-host di `web/fonts/` (Inter untuk teks, Plus Jakarta Sans untuk judul), dan tetap berjalan di bawah CSP ketat (tanpa CDN/aset eksternal).
@@ -104,7 +143,23 @@ Gambar hero/section disimpan lokal di `web/img/` (versi web dioptimalkan dari fo
 komunitas, autentikasi, dan favorit tidak berubah perilaku. Offset lompat-an dalam halaman diatur lewat token `--anchor-gap` (menyesuaikan tinggi
 navbar sticky per breakpoint), sehingga judul bagian tidak tertutup navbar.
 
-Menu Peta Rute dan Journey Planner belum ada karena fiturnya belum dibangun.
+Menu Peta Rute belum ada karena data koordinat stasiun belum tersedia (lihat tahap 7); Journey Planner sudah tersedia di `#/rencana`.
+
+**Rencana Perjalanan (`#/rencana`):**
+- Panel pencarian berisi *Dari stasiun*, tombol **Tukar arah**, *Ke stasiun* (datalist dari `GET /api/autocomplete`), *Berangkat setelah*, *Waktu tunggu transit* (maks. 3/6/12 jam, default 6 jam), *Jenis perjalanan* (langsung & 1 transit / hanya langsung / hanya 1 transit), dan *Urutkan*. Nilai non-default disimpan di URL (`from`, `to`, `after`, `max_wait`, `mode`, `sort`) sehingga tautan bisa dibagikan; nilai default tidak ikut ditulis agar URL tetap pendek.
+- Tiap hasil berupa kartu itinerary: jam **berangkat → tiba** (dengan penanda `+1` bila tiba esensial hari berikutnya), label *Langsung*/*1 transit*, **total durasi termasuk waktu tunggu**, lalu per leg: nama KA, kategori/kelas, KA nomor, jam dan stasiun naik/turun (tautan ke `#/kereta/<id>` dan `#/stasiun/<kode>`), serta penanda **Transit di <stasiun>** dengan lama menunggu.
+- Kondisi kosong dijelaskan sesuai sebabnya: stasiun belum diisi, stasiun tidak ditemukan (nama yang diketik ikut disebut), asal = tujuan, atau tidak ada sambungan dalam batas tunggu; pesan berbeda untuk mode *hanya langsung*. Ada **⬇ Ekspor CSV** dan **🖨 Cetak** (memakai lembar cetak A4 lanskap yang sama dengan Jadwal).
+- Di halaman Jadwal, bila sebuah pencarian dari → ke tidak menemukan KA yang cocok, muncul tautan **"Coba cari dengan 1 transit"** yang membuka Rencana Perjalanan dengan stasiun (dan jam berangkat) yang sama.
+- **Batasan:** hanya sambungan di stasiun yang sama dan paling banyak satu transit (tidak ada transfer antarterminal, mis. Surabaya Pasarturi ↔ Gubeng); waktu pindah minimum tetap 15 menit; hari operasi tidak tercantum di dokumen sumber, jadi jadwal diperlakukan sebagai pola harian.
+
+**Pencarian "dari → ke", ekspor, dan jadwal keberangkatan terdekat:**
+- Halaman Jadwal punya panel **Cari perjalanan**: *Dari stasiun*, tombol tukar arah, *Ke stasiun* (datalist dari `GET /api/autocomplete`), dan *Berangkat setelah jam*. Kedua stasiun tersimpan di URL (`origin`, `dest`, `dep_after`) sehingga tautan bisa dibagikan. Bila salah satu stasiun tidak ditemukan, atau baru satu sisi yang diisi, panel menampilkan penjelasan (bukan tabel kosong).
+- Saat rute dicari, baris menampilkan **jam di stasiun asal dan tujuan** (dari `seg_dep`/`seg_arr`), diurutkan menurut jam berangkat segmen bila tidak ada sort eksplisit.
+- Tombol **⬇ Ekspor CSV** dan **🖨 Cetak** ada di Jadwal (seluruh hasil filter, bukan hanya halaman aktif), Detail KA (satu baris per stasiun), dan Detail Stasiun (satu baris per KA). CSV dibuat di sisi klien (`web/js/export.js`): UTF-8 dengan BOM, RFC 4180, dan sel berawalan `= + - @` diberi `'` — sama seperti `server/src/csv.js`. Pencetakan (`@media print`) menyembunyikan navigasi, filter, tombol, dan pager, serta membuka `.tw` agar tabel tidak terpotong. Di halaman Jadwal tombol Cetak memuat **seluruh hasil filter** (bukan hanya halaman aktif) ke lembar cetak khusus A4 lanskap (`printSchedule` di `web/js/export.js`) yang berisi judul, rute/filter, tanggal cetak, dan catatan sumber; lembar itu hanya tampil di media cetak dan dibuang setelah dialog cetak ditutup.
+- Detail Stasiun menampilkan panel **"Berangkat dalam 60 menit"** berisi KA yang berangkat dari stasiun itu dalam satu jam ke depan (dihitung dari jam perangkat, `web/js/departures.js`). Ini **bukan** pelacakan langsung dan tidak memperhitungkan hari operasi; baris yang akan segera berangkat juga diberi tanda di daftar utama.
+- Di **ponsel (≤767px)** navbar menjadi satu baris ramping (logo, ikon cari, mode gelap, menu). Ikon cari membuka kolom pencarian sebagai panel turun; versi GAPEKA, notifikasi, dan profil dipindah ke dalam menu (drawer). Tombol aksi Detail Stasiun (CSV, Cetak, Favorit, Kembali) disusun rapi dengan `flex-wrap`, dan daftar jadwal dipaginasi 10/25/50 per halaman (`web/js/paginate.js`) dengan tombol Sebelumnya/Berikutnya serta penanda "Halaman X dari Y". Filter tetap diterapkan ke **seluruh** data sebelum paginasi dan halaman kembali ke 1 saat filter berubah. Tablet/desktop tidak berubah.
+
+**PWA / offline (tahap lanjutan):** `web/manifest.webmanifest` + `web/sw.js` mendaftarkan aplikasi sebagai PWA (ikon 192/512 + maskable, shortcut Jadwal/Stasiun/Favorit). Service worker memakai *network-first* untuk berkas shell kode (HTML, `js/*`, `css/*`, manifest) — agar deploy langsung terpakai dan modul lama tidak tercampur modul baru — dan *cache-first* hanya untuk font/ikon yang jarang berubah. Semua cache berawalan `gapeka-` dan diberi batas ukuran (API 120 entri, unggahan 120, shell di-trim saat berubah); naikkan `CACHE_VERSION` di `web/sw.js` bila shell berubah agar cache lama dibuang (`gapeka-v3` menandai rilis dengan pencarian stasiun, rencana tersimpan, dan unduhan data). Respons `GET /api/journeys` ikut di-cache sebagai data publik, sehingga pasangan stasiun yang sudah pernah dicari tetap bisa ditampilkan saat offline. Halaman yang **sudah pernah dibuka** tetap tampil saat server mati; rute yang belum pernah dibuka menampilkan pesan "Anda sedang offline…" yang jelas. Endpoint akun/komunitas/mutasi dan unggahan tidak pernah di-cache agar data pribadi tidak tersimpan di cache bersama. Registrasi hanya di konteks aman (HTTPS/localhost) dan tidak pernah mengganggu aplikasi bila gagal.
 
 ## Akun, sesi, dan favorit (tahap 4)
 - Data akun ada di **server/data/app.db** (terpisah dari gapeka.db), jadi `npm run import` tidak menghapus pengguna/favorit.
@@ -118,12 +173,38 @@ Menu Peta Rute dan Journey Planner belum ada karena fiturnya belum dibangun.
   Di belakang reverse proxy set `TRUST_PROXY=1` agar IP klien benar.
 - Membuat admin (tidak ada admin otomatis dari pendaftaran):
   `GAPEKA_ADMIN_PASSWORD='SandiKuat123' npm run create-admin -- admin@contoh.id admin "Admin"` (jika akun sudah ada, hanya dipromosikan).
-- Lupa/reset sandi: token sekali pakai, berlaku 1 jam, mencabut semua sesi. **Belum ada pengiriman email**: tautan reset dicetak di log server
-  (`src/mailer.js`). Ganti dengan SMTP/penyedia email sebelum produksi. Verifikasi email belum diterapkan.
+- Lupa/reset sandi: token sekali pakai, berlaku 1 jam, mencabut semua sesi. Tautan dikirim lewat modul `src/mailer.js`
+  (lihat bagian **Email** di bawah). **Verifikasi email (lunak):** tautan dikirim saat mendaftar, akun tetap bisa dipakai sebelum
+  diverifikasi; banner ingat di atas halaman dan status/tombol kirim ulang ada di **Akun → Keamanan**.
 - Variabel lingkungan: `PORT`, `GAPEKA_DB`, `GAPEKA_APPDB`, `NODE_ENV`, `TRUST_PROXY`, `PUBLIC_URL`, `GAPEKA_UPLOADS`, `GAPEKA_SESSION_HOURS`.
-- Endpoint: POST /api/auth/register|login|logout|forgot|reset|password|logout-all, GET/PATCH /api/auth/me, GET /api/auth/session,
+- Endpoint: POST /api/auth/register|login|logout|forgot|reset|password|logout-all|verify|verify/resend, GET/PATCH /api/auth/me, GET /api/auth/session,
   GET /api/favorites, GET /api/favorites/ids, PUT|DELETE /api/favorites/:kind/:ref (kind = train|station).
-- Frontend: `#/masuk`, `#/daftar`, `#/lupa`, `#/reset`, `#/favorit`, `#/akun`; tombol ♡ pada jadwal, detail KA, daftar dan detail stasiun.
+- Frontend: `#/masuk`, `#/daftar`, `#/lupa`, `#/reset`, `#/verifikasi`, `#/favorit`, `#/akun`; tombol ♡ pada jadwal, detail KA, daftar dan detail stasiun.
+
+## Email: pengiriman produksi dan verifikasi (tahap 7)
+**Transport** dipilih lewat `MAIL_TRANSPORT`:
+- `console` (default di dev/test): tidak mengirim apa pun; tautan dicetak ke log server (`[mailer:DEV] …`) dengan tombol + tautan alternatif.
+- `smtp`: klien SMTP bawaan tanpa dependensi (`src/smtp.js`) — EHLO, STARTTLS otomatis, AUTH PLAIN/LOGIN, MAIL/RCPT/DATA.
+  Variabel: `SMTP_HOST` (default `127.0.0.1`), `SMTP_PORT` (default `587`; `465` dengan `SMTP_SECURE=true`), `SMTP_USER`, `SMTP_PASS`,
+  `SMTP_MAIL_FROM`, `SMTP_MAIL_FROM_NAME`, `SMTP_TIMEOUT_MS`, `SMTP_INSECURE=1` (lewati verifikasi sertifikat — hanya untuk uji lokal).
+  Tautan memakai `APP_URL` (fallback `PUBLIC_URL`, lalu `http://localhost:3000`), mis. `APP_URL=https://gapeka.example`.
+- Email berbentuk multipart (teks + HTML), subjek UTF-8 dikodekan encoded-word, header disanitasi (anti-injeksi CRLF), dan baris bertitik di-stuffing.
+- **Konfigurasi lewat `server/.env`** (dimuat otomatis oleh `src/env.js` saat `npm start`; contoh lengkap di `server/.env.example`).
+  Variabel environment asli selalu menang atas isi `.env`. File `.env` diabaikan Git. Untuk Gmail pakai *App Password* 16 karakter.
+- Kegagalan kirim saat **pendaftaran** tidak menggagalkan akun (hanya dicatat); kegagalan saat **kirim ulang** dijawab `502` agar terlihat.
+
+**Verifikasi email (lunak):**
+- `users.email_verified_at` + tabel `email_verifications` (hash token, email saat dikirim, kedaluwarsa 24 jam, sekali pakai).
+- `POST /api/auth/verify` `{token}`: menandai terverifikasi bila email akun masih sama dengan email di tautan; token lama dicabut saat kirim ulang.
+- `POST /api/auth/verify/resend` (login): jawab `202`; jeda **60 detik** per akun (`429 {retry_after}`), `409` bila sudah terverifikasi.
+- `GET /api/auth/me` dan `GET /api/profile` menyertakan `email_verified`.
+- **Mengubah email:** `PATCH /api/profile` `{email}` (hanya akun sendiri). Format divalidasi, harus unik (case-insensitive),
+  dan perubahan **mereset** `email_verified_at` serta menonaktifkan tautan verifikasi/reset lama (keduanya terikat ke alamat lama).
+  Perubahan tercatat di audit (`email_change`, dari → ke). Di UI: **Akun → Keamanan → kartu Email** (Simpan email + kirim tautan verifikasi).
+- Frontend: halaman `#/verifikasi` (token dibersihkan dari URL), kartu **Email** di `Akun → Keamanan` (status + kirim ulang dengan hitung mundur),
+  dan banner ingat yang dapat ditutup. Verifikasi tidak memblokir login atau fitur apa pun.
+- **Pengujian:** `node test/email.js` memakai server SMTP palsu untuk membuktikan perintah SMTP, header, token sekali pakai,
+  batas kirim ulang, perubahan email, dan CSRF. Pemuat `.env` diuji lewat `node test/env.js` (kutip, komentar, urutan prioritas).
 
 ## Komunitas, profil publik, moderasi, dan dashboard admin (tahap 5)
 **Fitur:** postingan (teks dan hingga 4 foto, caption ≤ 1000 karakter, hashtag otomatis dari `#kata`, tandai stasiun, kategori diskusi),
@@ -175,7 +256,7 @@ GET /api/users/:username, PUT|DELETE /api/users/:username/follow, GET /api/users
 dan /api/admin/* (dashboard, users, posts, comments, reports, announce, audit).
 **Pengujian:** `npm test` (API, akun, komunitas + moderasi). Uji browser dijalankan dengan Playwright (skrip di luar paket).
 
-**Belum ada (tahap berikutnya):** Peta Rute, Journey Planner, verifikasi email dan pengiriman email sungguhan, like pada komentar (opsional di spesifikasi), serta versioning GAPEKA lintas tahun.
+**Belum ada (tahap berikutnya):** Peta Rute (menunggu data koordinat) serta like pada komentar (opsional di spesifikasi).
 
 ## Manajemen data GAPEKA di dashboard admin (tahap 6)
 Dashboard Admin > **Data GAPEKA** (hanya admin):
@@ -198,6 +279,15 @@ Dashboard Admin > **Data GAPEKA** (hanya admin):
 
 **Endpoint admin (semua di bawah `/api/admin/data`):** `options`, `categories`, `stations`, `trains` (+ `PUT trains/:id/stops`), `export?entity=&format=`, `template?entity=`, `import/preview`, `import/commit`, `imports`, `imports/:id`, `imports/:id/errors.csv`, `changes`, `changes/:id`.
 **Dependensi baru:** `exceljs` (membaca .xlsx). **Pengujian:** `npm test` kini mencakup `test/data.js` (CRUD, validasi, ekspor→impor tanpa perubahan, duplikat, backup, riwayat, skrip benih).
+
+## Versioning GAPEKA (tahap 7 — UI kelola versi)
+Data jadwal kini terikat ke **versi GAPEKA** (`gapeka_versions`, kolom `version_id` pada `trains`/`stops`/`train_areas`).
+- **Pemilih versi** ada di setiap layar **Data GAPEKA** (hash menyimpan `&version=`), dan semua operasi CRUD/impor/ekspor dibatasi ke versi itu. Versi kosong/tidak dikenal diselesaikan ke versi **aktif**.
+- Sub-tab **Versi GAPEKA** (`#/admin?tab=data&sub=versi`): daftar versi (status draf/aktif/arsip, masa berlaku, jumlah KA & jadwal), **buat**, **edit** (nama, status, `effective_from/to`, sumber, catatan), **aktifkan**, **salin** (clone seluruh jadwal ke versi kosong), dan **hapus** (hanya versi non-aktif yang masih kosong).
+- **Hanya satu versi aktif**; mengaktifkan satu versi otomatis mengarsipkan yang lain. Versi aktif = data default di situs publik.
+- ID KA unik global, jadi **salin versi** memberi sufiks `#V<versi>` pada ID yang bentrok dan menyimpan `legacy_train_id` untuk penelusuran.
+- **Endpoint:** `GET /api/admin/versions`, `POST /api/admin/versions`, `PATCH /api/admin/versions/:id`, `POST /api/admin/versions/:id/activate`, `POST /api/admin/versions/:id/clone`, `DELETE /api/admin/versions/:id` (semua admin-only, tercatat di audit).
+- **Pengujian:** `npm test` mencakup `test/admin-versions.js` (validasi, aktif/arsip tunggal, clone, batas hapus, isolasi data antar-versi, impor sadar-versi).
 
 ## Integrasi koordinat stasiun (tahap 7)
 **Status data: belum ada koordinat nyata di database** (0 dari 550 stasiun di jadwal). Perangkat integrasinya sudah siap dan teruji, tetapi berkas sumber resmi (HUBNET Kemenhub / BIG) harus diunduh dari luar sandbox pengembangan; jangan mengisi koordinat dengan cara lain.

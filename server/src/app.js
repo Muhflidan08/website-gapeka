@@ -43,8 +43,12 @@ function createApp(db = open(false), appdb = openApp()) {
   app.locals.limits = { ...authRouter.limits, ...posts.limits, ...reports.limits, ...users.limits, ...friends.limits }; app.locals.appdb = appdb;
   app.use('/uploads', express.static(UP_DIR, { maxAge: '30d', immutable: true, index: false, dotfiles: 'ignore' }));
   app.use('/api', require('./routes/meta')(db));
+  // Dataset download lives under /api/stations but must be mounted before the stations router:
+  // its GET /:code would otherwise swallow /dataset.
+  app.use('/api/stations', require('./routes/dataset')(db));
   app.use('/api/trains', require('./routes/trains')(db));
   app.use('/api/stations', require('./routes/stations')(db));
+  app.use('/api/journeys', require('./routes/journeys')(db));
 
   // Route table is introspected lazily, once, after every router is mounted.
   const routeTable = () => (app.locals.routes || (app.locals.routes = buildRoutes(app)));

@@ -1,6 +1,8 @@
 import { api, cached } from '../api.js';
-import { h, setTitle, errorBox, history_, stationHref } from '../ui.js';
+import { h, clear, setTitle, errorBox, history_, stationHref } from '../ui.js';
+import { searchHref } from '../search.js';
 import { avatar, ago, postHref } from '../social.js';
+import { trips, removeTrip } from '../watchlist.js';
 
 const ORDER = ['jarak_jauh', 'commuter', 'lokal', 'bandara', 'barang', 'dinas'];
 const fmt = (n) => n.toLocaleString('id-ID');
@@ -62,7 +64,7 @@ const CAT_DESC = {
 
 export default async function home(main) {
   setTitle('');
-  const q = (e) => { e.preventDefault(); const v = e.currentTarget.q.value.trim(); history_.add(v); location.hash = '#/jadwal' + (v ? '?q=' + encodeURIComponent(v) : ''); };
+  const q = async (e) => { e.preventDefault(); const v = e.currentTarget.q.value.trim(); if (!v) { location.hash = '#/jadwal'; return; } history_.add(v); location.hash = await searchHref(v); };
   const form = h('form', { class: 'hero-form', role: 'search', onsubmit: q, style: '--d:120ms' },
     h('input', { name: 'q', type: 'search', placeholder: 'Cari nama kereta, nomor KA, atau stasiun...', 'aria-label': 'Cari jadwal kereta' }),
     h('button', { class: 'btn hero-submit', type: 'submit' }, 'Cari Jadwal'));
@@ -73,7 +75,7 @@ export default async function home(main) {
       h('h1', { style: '--d:40ms' }, 'GAPEKA ', h('span', { class: 'hero-title-accent' }, '2026')),
       h('p', { class: 'hero-sub', style: '--d:80ms' }, 'Akses informasi jadwal perjalanan kereta api Indonesia dengan mudah. Temukan perjalanan kereta api berdasarkan nama KA, nomor KA, maupun stasiun.'),
       form,
-      recent.length ? h('div', { class: 'hero-recent', style: '--d:160ms' }, h('span', { class: 'recent-label' }, 'Pencarian terakhir'), h('div', { class: 'chips' }, recent.map((x) => h('a', { class: 'badge recent-chip', href: '#/jadwal?q=' + encodeURIComponent(x) }, x)))) : null,
+      recent.length ? h('div', { class: 'hero-recent', style: '--d:160ms' }, h('span', { class: 'recent-label' }, 'Pencarian terakhir'), h('div', { class: 'chips' }, recent.map((x) => h('a', { class: 'badge recent-chip', href: '#/jadwal?q=' + encodeURIComponent(x), onclick: async (e) => { e.preventDefault(); location.hash = await searchHref(x); } }, x)))) : null,
       h('div', { class: 'shortcuts', style: '--d:200ms' }, h('a', { class: 'btn ghost', href: '#/jadwal' }, icon('train'), ' Jadwal Kereta'), h('a', { class: 'btn ghost', href: '#/stasiun' }, icon('station'), ' Daftar Stasiun'))),
     h('div', { class: 'hero-visual' },
       h('div', { class: 'hero-photo' },
@@ -86,6 +88,28 @@ export default async function home(main) {
     h('a', { class: 'feature-card', href: '#/tentang', style: '--d:360ms' }, h('span', { class: 'f-ic' }, icon('shield')), h('div', {}, h('h3', {}, 'Informasi Terpercaya'), h('p', {}, 'Data perjalanan berdasarkan dokumen GAPEKA 2026.')))));
 
   const stats = h('div', { class: 'grid stat-grid' });
+
+  // Saved journeys: local-only shortcuts to the planner. Rendered from localStorage, no API call.
+  const savedBody = h('div', { class: 'grid g3 saved-grid' });
+  const savedSection = h('section', { class: 'section saved-section' },
+    h('div', { class: 'section-head' },
+      h('div', {}, h('span', { class: 'eyebrow' }, 'Rencana tersimpan'), h('h2', {}, 'Perjalanan yang Anda simpan'),
+        h('p', {}, 'Pasangan stasiun dari halaman Rencana. Disimpan di perangkat ini saja, tanpa akun.')),
+      h('a', { class: 'btn ghost sm', href: '#/rencana' }, 'Buka Rencana')),
+    savedBody);
+  const drawSaved = () => {
+    const list = trips();
+    savedSection.hidden = !list.length;
+    clear(savedBody);
+    list.forEach((t) => savedBody.append(h('div', { class: 'card saved-card' },
+      h('a', { class: 'saved-link', href: '#/rencana?from=' + encodeURIComponent(t.from) + '&to=' + encodeURIComponent(t.to) },
+        h('span', { class: 'saved-codes' }, h('b', {}, t.from), h('span', { class: 'saved-arrow', 'aria-hidden': 'true' }, '→'), h('b', {}, t.to)),
+        h('span', { class: 'small muted' }, [t.fromName, t.toName].filter(Boolean).join(' → ') || 'Rencana perjalanan')),
+      h('button', { class: 'icon-btn saved-del', type: 'button', title: 'Hapus dari Beranda', 'aria-label': 'Hapus rencana ' + t.from + ' ke ' + t.to,
+        onclick: () => { removeTrip(t.from, t.to); drawSaved(); } }, '✕'))));
+  };
+  drawSaved();
+
   const about = h('section', { class: 'section' }, h('div', { class: 'wrap split' },
     h('div', {},
       h('span', { class: 'eyebrow' }, 'Tentang GAPEKA'),
@@ -110,6 +134,7 @@ export default async function home(main) {
     h('section', { class: 'section', style: 'padding-top:2.4rem' },
       h('div', { class: 'section-head' }, h('div', {}, h('span', { class: 'eyebrow' }, 'Ringkasan'), h('h2', {}, 'Statistik GAPEKA'), h('p', {}, 'Angka diambil langsung dari basis data jadwal GAPEKA 2026.'))),
       stats),
+    savedSection,
     about,
     h('section', { class: 'section' },
       h('div', { class: 'section-head' }, h('div', {}, h('span', { class: 'eyebrow' }, 'Kategori'), h('h2', {}, 'Kategori perjalanan'), h('p', {}, 'Jelajahi perjalanan berdasarkan jenis layanan.')), h('a', { class: 'btn ghost sm', href: '#/jadwal' }, 'Lihat semua jadwal')),

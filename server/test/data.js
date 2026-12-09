@@ -90,7 +90,7 @@ const { DB_PATH, open } = require('../src/db');
       [s] = await call(adm, 'DELETE', D + '/stations/TST1', { confirm: 'TST1' }); assert.equal(s, 200);
 
       // ---------- export
-      [s, j, t] = await call(adm, 'GET', D + '/export?entity=bundle&format=json'); assert.equal(s, 200); assert(/attachment; filename="gapeka-bundle-\d{8}\.json"/.test(t.headers.get('content-disposition')));
+      [s, j, t] = await call(adm, 'GET', D + '/export?entity=bundle&format=json'); assert.equal(s, 200); assert(/attachment; filename="gapeka-bundle-2026-\d{8}\.json"/.test(t.headers.get('content-disposition')));
       const bundle = j; assert.equal(bundle.trains.length, db.prepare('SELECT COUNT(*) c FROM trains').get().c); assert.equal(bundle.schedules.length, db.prepare('SELECT COUNT(*) c FROM stops').get().c); assert(bundle.categories.length >= 6);
       [s, , t, j] = await call(adm, 'GET', D + '/export?entity=schedules&format=csv'); assert.equal(s, 200); assert(j.replace(/^\ufeff/, '').startsWith('train_id,seq,station_code,arr,dep,kind,note')); assert(/(^|\n)[^\n]*,'= ka/.test(j) || /'=/.test(j), 'formula-like notes are neutralised');
       assert(!/(^|,)=\s?ka/.test(j.replace(/'=/g, '')), 'no raw formula cell remains');
