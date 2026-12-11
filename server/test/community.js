@@ -174,8 +174,11 @@ const srv = app.listen(0, async () => {
     [s, j] = await call(J(), 'GET', '/api/users/active'); assert(j.length >= 1); assert(!('email' in j[0]));
 
     // ---- reports
-    [s, j] = await call(c, 'POST', '/api/reports', { type: 'post', id: p2.id, category: 'spam', detail: 'iklan' }); assert.equal(s, 201);
+    [s, j] = await call(c, 'POST', '/api/reports', { type: 'post', id: p2.id, category: 'spam', detail: 'iklan' }); assert.equal(s, 201); assert.equal(typeof j.id, 'number', 'report id returned'); const firstReportId = j.id;
     [s, j] = await call(c, 'POST', '/api/reports', { type: 'post', id: p2.id, category: 'spam' }); assert.equal(s, 409, 'duplicate open report');
+    // The moderation team is alerted immediately, without opening the dashboard.
+    [s, j] = await call(adm, 'GET', '/api/notifications'); assert(j.items.some((n) => n.type === 'report_new' && n.post_id === p2.id && n.message.includes('#' + firstReportId)), 'admin notified of new report');
+    [s, j] = await call(c, 'GET', '/api/notifications'); assert(!j.items.some((n) => n.type === 'report_new'), 'non-admin reporter not notified');
     [s] = await call(b, 'POST', '/api/reports', { type: 'post', id: p2.id, category: 'spam' }); assert.equal(s, 400, 'cannot report own');
     [s] = await call(c, 'POST', '/api/reports', { type: 'post', id: p2.id, category: 'bogus' }); assert.equal(s, 400);
     [s] = await call(c, 'POST', '/api/reports', { type: 'user', id: 1, category: 'spam' }); assert.equal(s, 400);

@@ -22,11 +22,8 @@ function register() {
       });
     });
   }).catch(() => { /* offline support is optional */ });
-
-  // Surface connection loss/return so an empty page is never mistaken for missing data.
-  let wasOffline = !navigator.onLine;
-  addEventListener('offline', () => { wasOffline = true; toast('Anda sedang offline. Jadwal yang pernah dibuka tetap bisa dilihat.'); });
-  addEventListener('online', () => { if (wasOffline) { wasOffline = false; toast('Kembali online. Data akan diperbarui.'); } });
+  // Connection loss/return is surfaced by offline.js (fixed offline bar + toast), which is mounted
+  // separately so it also works when the service worker itself is unavailable.
 }
 
 export function registerServiceWorker() {

@@ -27,6 +27,17 @@ export default async function post(main, id, alive) {
     };
     draw(); const acts = h('div', { class: 'acts' }); const slot = h('div', {});
     if (!c.removed) {
+      const likeBtn = h('button', { class: 'pbtn like', type: 'button', 'aria-pressed': String(!!c.liked), 'aria-label': (c.liked ? 'Batal menyukai' : 'Sukai') + ' komentar' });
+      const paint = () => { likeBtn.textContent = (c.liked ? '♥' : '♡') + ' ' + (c.likes || 0); };
+      paint();
+      likeBtn.onclick = async () => {
+        if (!state.user) return needLogin();
+        const wasLiked = c.liked; c.liked = !wasLiked; c.likes = Math.max(0, (c.likes || 0) + (wasLiked ? -1 : 1));
+        likeBtn.setAttribute('aria-pressed', String(c.liked)); paint();
+        try { const r = await send(wasLiked ? 'DELETE' : 'PUT', '/comments/' + c.id + '/like'); c.liked = r.liked; c.likes = r.likes; likeBtn.setAttribute('aria-pressed', String(r.liked)); paint(); }
+        catch (x) { c.liked = wasLiked; c.likes = Math.max(0, (c.likes || 0) + (wasLiked ? 1 : -1)); likeBtn.setAttribute('aria-pressed', String(c.liked)); paint(); toast(x.message); }
+      };
+      put(acts, likeBtn);
       put(acts, h('button', { class: 'pbtn', type: 'button', onclick: () => { if (!state.user) return needLogin(); clear(slot); put(slot, replyForm(rootId || c.id, () => clear(slot))); } }, 'Balas'));
       if (c.mine) put(acts, h('button', { class: 'pbtn', type: 'button', onclick: () => {
         const ta = h('textarea', { class: 'ta', maxlength: 500, 'aria-label': 'Edit komentar', style: 'min-height:60px' }); ta.value = c.body; const err = h('div', { class: 'ferr', role: 'alert' });

@@ -1,4 +1,6 @@
 // Small DOM helpers. Text is always inserted via textContent (no innerHTML with data) to avoid XSS.
+import { icon } from './icons.js';
+
 export function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -27,7 +29,38 @@ export function dwell(s) {
 export const skeleton = (n = 6) => h('div', { class: 'list', 'aria-busy': 'true', 'aria-label': 'Memuat…' }, Array.from({ length: n }, () => h('div', { class: 'sk' })));
 export const empty = (msg, extra) => h('div', { class: 'empty' }, h('p', { text: msg }), extra || null);
 export const errorBox = (e, retry) => h('div', { class: 'error', role: 'alert' }, h('p', { text: e.message || 'Terjadi kesalahan.' }), retry ? h('button', { class: 'btn ghost sm', onclick: retry }, 'Coba lagi') : null);
-export function toast(msg) { const t = h('div', { class: 'toast' }, msg); document.getElementById('toasts').append(t); setTimeout(() => t.remove(), 3500); }
+// Non-blocking notification. A plain string stays as before; an options object can turn the whole
+// toast into a link (e.g. a departure reminder that opens the train) or add a small action label.
+// Every toast gets a small status icon, a left accent bar and a clean × close button; it fades and
+// slides out before it is removed so nothing snaps away mid-read.
+export function toast(msg, opts = {}) {
+  const { href = null, actionLabel = null, timeout = 3500, kind = 'info', iconName = null, dismissible = true } = opts || {};
+  const host = document.getElementById('toasts');
+  if (!host) return null;
+  const body = h('span', { class: 'toast-body' }, msg);
+  const t = h(href ? 'a' : 'div', {
+    class: 'toast' + (href ? ' link' : '') + (kind === 'notice' ? ' notice' : ''),
+    href, role: kind === 'notice' ? 'status' : 'status',
+  }, h('span', { class: 'toast-ic' }, icon(iconName || (kind === 'notice' ? 'mail' : kind === 'warn' ? 'alert' : 'info'), { size: 16 })), body,
+    actionLabel ? h('span', { class: 'toast-act' }, actionLabel) : null);
+  let timer = null;
+  const remove = () => {
+    if (!t.isConnected) return;
+    t.classList.add('out');
+    const done = () => t.remove();
+    t.addEventListener('animationend', done, { once: true });
+    setTimeout(done, 400); // fallback when animations are off (reduced motion)
+  };
+  if (dismissible) {
+    t.append(h('button', { class: 'toast-close', type: 'button', 'aria-label': 'Tutup pemberitahuan', onclick: (e) => { e.preventDefault(); e.stopPropagation(); remove(); } }, icon('close', { size: 15 })));
+  }
+  host.append(t);
+  if (timeout > 0) timer = setTimeout(remove, timeout);
+  // Pause the auto-dismiss clock while the pointer/keyboard rests on the toast.
+  t.addEventListener('pointerenter', () => { if (timer) { clearTimeout(timer); timer = null; } });
+  t.addEventListener('pointerleave', () => { if (!timer && timeout > 0) timer = setTimeout(remove, 1600); });
+  return t;
+}
 export function setTitle(t) { document.title = (t ? t + ' — ' : '') + 'GAPEKA 2026'; }
 export const trainHref = (id) => '#/kereta/' + encodeURIComponent(id);
 export const stationHref = (code) => '#/stasiun/' + encodeURIComponent(code);
@@ -53,12 +86,27 @@ export function trainChips(t) {
 // URL query kept in the hash without triggering a re-render
 export function readQuery() { const i = location.hash.indexOf('?'); return Object.fromEntries(new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1))); }
 export function writeQuery(path, q) { const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== '' && v != null)); history.replaceState(null, '', '#' + path + (qs.toString() ? '?' + qs : '')); }
+// Absolute URL for the page currently shown, filters included. Used by the share buttons so a
+// link opens on exactly the same view for the recipient.
+export const shareUrl = () => location.origin + location.pathname + location.hash;
 export const history_ = { get() { try { return JSON.parse(localStorage.getItem('searches') || '[]'); } catch { return []; } }, add(q) { q = q.trim(); if (!q) return; try { const l = [q, ...this.get().filter((x) => x !== q)].slice(0, 8); localStorage.setItem('searches', JSON.stringify(l)); } catch { /* storage unavailable */ } } };
 // Dismissible notice shown once per key (persisted in localStorage). Returns the element, or null
-// when the user has already dismissed this key.
+// when the user has already dismissed this key. Styled as a floating compact toast so it never
+// pushes the page content down; the close button persists the dismissal and fades the card out.
 export function dismissable(key, text, href) {
   try { if (localStorage.getItem('notice:' + key) === '1') return null; } catch { /* storage unavailable: always show */ }
-  const b = h('div', { class: 'notice', role: 'status' }, h('span', {}, text, href ? ' ' : null, href ? h('a', { href }, 'Atur di Akun →') : null),
-    h('button', { class: 'btn ghost sm', type: 'button', 'aria-label': 'Tutup pemberitahuan', onclick: () => { try { localStorage.setItem('notice:' + key, '1'); } catch { /* ignore */ } b.remove(); } }, 'Tutup'));
-  return b;
+  const host = document.getElementById('toasts');
+  if (!host) return null;
+  const n = h('div', { class: 'toast notice', role: 'status' },
+    h('span', { class: 'toast-ic' }, icon('mail', { size: 16 })),
+    h('span', { class: 'toast-body' }, text, href ? ' ' : null, href ? h('a', { class: 'toast-link', href }, 'Atur di Akun →') : null),
+    h('button', { class: 'toast-close', type: 'button', 'aria-label': 'Tutup pemberitahuan', onclick: () => {
+      try { localStorage.setItem('notice:' + key, '1'); } catch { /* ignore */ }
+      n.classList.add('out');
+      const done = () => n.remove();
+      n.addEventListener('animationend', done, { once: true });
+      setTimeout(done, 400);
+    } }, icon('close', { size: 15 })));
+  host.append(n);
+  return n;
 }

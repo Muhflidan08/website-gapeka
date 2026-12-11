@@ -66,7 +66,8 @@ export async function reportDialog(type, id) {
   const det = h('textarea', { class: 'ta', maxlength: 500, placeholder: 'Keterangan tambahan (opsional)', 'aria-label': 'Keterangan' });
   const err = h('div', { class: 'ferr', role: 'alert' });
   const btn = h('button', { class: 'btn', type: 'button' }, 'Kirim laporan');
-  const d = modal(type === 'post' ? 'Laporkan postingan' : 'Laporkan komentar', [h('label', { class: 'f' }, 'Alasan', sel), h('label', { class: 'f' }, 'Keterangan', det), err],
+  const title = type === 'post' ? 'Laporkan postingan' : type === 'message' ? 'Laporkan pesan' : 'Laporkan komentar';
+  const d = modal(title, [h('label', { class: 'f' }, 'Alasan', sel), h('label', { class: 'f' }, 'Keterangan', det), err],
     [h('button', { class: 'btn ghost', type: 'button', onclick: () => d.close() }, 'Batal'), btn]);
   btn.addEventListener('click', async () => {
     err.textContent = ''; if (!sel.value) { err.textContent = 'Pilih alasan laporan.'; return; }
@@ -120,7 +121,7 @@ export function postCard(p, { onDeleted, onChange, detail = false } = {}) {
     put(root,
       h('div', { class: 'post-h' }, h('a', { href: profileHref(p.author) }, avatar(p.author)),
         h('div', { class: 'who' }, h('a', { class: 'name', href: profileHref(p.author) }, p.author.display_name), h('div', { class: 'small muted' }, '@' + p.author.username + ' · ', h('time', { datetime: p.created_at, title: fullDate(p.created_at) }, ago(p.created_at)), p.edited ? ' · diedit' : '')),
-        h('span', { class: 'chips' }, h('span', { class: 'badge cat' }, p.category_name), p.station ? h('a', { class: 'badge', href: stationHref(p.station.code), title: 'Stasiun ' + p.station.name }, '📍 ' + p.station.name) : null)),
+        h('span', { class: 'chips' }, h('span', { class: 'badge cat' }, p.category_name), p.station ? h('a', { class: 'badge', href: stationHref(p.station.code), title: 'Stasiun ' + p.station.name }, '📍 ' + p.station.name) : null, p.train ? h('a', { class: 'badge', href: '#/kereta/' + encodeURIComponent(p.train.id), title: 'Diskusi KA ' + (p.train.no || '') }, '🚆 ' + (p.train.no ? 'KA ' + p.train.no : p.train.name)) : null)),
       p.caption ? h('div', { class: 'post-b' }, captionNodes(p.caption)) : null,
       p.images.length ? h('div', { class: 'imgs n' + p.images.length }, p.images.map((im, i) => h('button', { type: 'button', 'aria-label': 'Perbesar foto ' + (i + 1), onclick: () => lightbox(im.url) }, h('img', { src: im.url, width: im.width, height: im.height, alt: 'Foto ' + (i + 1) + ' dari postingan ' + p.author.display_name, loading: 'lazy' })))) : null,
       h('div', { class: 'post-f' }, likeBtn,
@@ -156,12 +157,12 @@ export function postCard(p, { onDeleted, onChange, detail = false } = {}) {
 }
 
 // ---- composer
-export function composer(onCreated) {
+export function composer(onCreated, { train = null, category = null, placeholder = 'Bagikan foto atau cerita perjalanan Anda… gunakan #hashtag' } = {}) {
   if (!state.user) return h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Ingin berbagi foto atau bertanya? ', h('a', { href: '#/masuk?next=%2Fkomunitas' }, 'Masuk'), ' atau ', h('a', { href: '#/daftar?next=%2Fkomunitas' }, 'daftar'), ' untuk bergabung dengan komunitas.'));
   const files = []; const MAX = 4, MAXB = 8 * 1024 * 1024;
-  const cap = h('textarea', { placeholder: 'Bagikan foto atau cerita perjalanan Anda… gunakan #hashtag', maxlength: 1000, 'aria-label': 'Caption postingan' });
+  const cap = h('textarea', { placeholder, maxlength: 1000, 'aria-label': 'Caption postingan' });
   const count = h('span', { class: 'small muted' }, '0/1000'); cap.addEventListener('input', () => { count.textContent = cap.value.length + '/1000'; });
-  const cat = h('select', { 'aria-label': 'Kategori diskusi' }); cached('/posts/meta/options').then((o) => Object.entries(o.categories).forEach(([k, v]) => cat.append(h('option', { value: k }, v))));
+  const cat = h('select', { 'aria-label': 'Kategori diskusi' }); cached('/posts/meta/options').then((o) => Object.entries(o.categories).forEach(([k, v]) => cat.append(h('option', { value: k, selected: category ? k === category : false }, v))));
   const st = h('input', { type: 'text', placeholder: 'Tandai stasiun (kode, mis. GMR)', maxlength: 10, list: 'dl-comp', autocomplete: 'off', 'aria-label': 'Tandai stasiun' });
   const dl = h('datalist', { id: 'dl-comp' });
   st.addEventListener('input', debounce(async () => { const v = st.value.trim(); if (v.length < 2) return; try { const r = await api('/autocomplete', { q: v }); clear(dl); r.stations.forEach((s) => dl.append(h('option', { value: s.code }, s.name))); } catch { /* ignore */ } }, 250));
@@ -173,7 +174,7 @@ export function composer(onCreated) {
   const form = h('form', { class: 'composer card', novalidate: true, onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     if (!cap.value.trim() && !files.length) { err.textContent = 'Tulis caption atau pilih foto.'; return; }
-    const fd = new FormData(); fd.append('caption', cap.value); fd.append('category', cat.value || 'foto'); fd.append('station', st.value.trim()); files.forEach((f) => fd.append('images', f));
+    const fd = new FormData(); fd.append('caption', cap.value); fd.append('category', cat.value || 'foto'); fd.append('station', st.value.trim()); if (train) fd.append('train', train); files.forEach((f) => fd.append('images', f));
     btn.disabled = true; btn.textContent = 'Mengunggah…';
     try { const p = await upload('POST', '/posts', fd); cap.value = ''; count.textContent = '0/1000'; st.value = ''; files.length = 0; drawPrev(); toast('Postingan terbit'); onCreated(p); }
     catch (x) { err.textContent = x.message; } finally { btn.disabled = false; btn.textContent = 'Posting'; }

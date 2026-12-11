@@ -3,10 +3,11 @@ import { h, put, clear, debounce, setTitle, skeleton, empty, errorBox, pager, re
 import { state } from '../session.js';
 import { postCard, composer, avatar, profileHref } from '../social.js';
 import { userCard } from '../people.js';
+import { fieldPulseCard } from '../fieldreport.js';
 
 export default async function community(main, _p, alive) {
   setTitle('Komunitas');
-  const KEYS = ['feed', 'q', 'category', 'tag', 'page', 'tab'];
+  const KEYS = ['feed', 'q', 'category', 'tag', 'page', 'tab', 'train'];
   const st = { ...Object.fromEntries(KEYS.map((k) => [k, ''])), ...readQuery() }; st.page = +st.page || 1; st.feed ||= 'latest'; st.tab = st.tab === 'users' ? 'users' : 'posts';
   if (st.q.trim().startsWith('@')) st.tab = 'users';
   const opts = await cached('/posts/meta/options'); if (!alive()) return;
@@ -26,19 +27,26 @@ export default async function community(main, _p, alive) {
   const cat = h('select', { 'aria-label': 'Kategori diskusi', onchange: (e) => { st.category = e.target.value; st.page = 1; load(); } }, h('option', { value: '' }, 'Semua kategori'), Object.entries(opts.categories).map(([k, v]) => h('option', { value: k, selected: st.category === k }, v)));
   const tagBar = h('div', {});
   const drawTag = () => { clear(tagBar); if (st.tag) put(tagBar, h('span', { class: 'badge cat' }, '#' + st.tag + ' ', h('button', { class: 'pbtn', style: 'padding:0 .2rem', 'aria-label': 'Hapus filter hashtag', onclick: () => { st.tag = ''; st.page = 1; load(); } }, '×'))); };
+  const trainBar = h('div', {}); let trainLabel = '';
+  const drawTrain = () => {
+    clear(trainBar);
+    if (!st.train) return;
+    put(trainBar, h('span', { class: 'badge cat' }, '🚆 ' + (trainLabel || 'Diskusi KA') + ' ', h('button', { class: 'pbtn', style: 'padding:0 .2rem', 'aria-label': 'Hapus filter KA', onclick: () => { st.train = ''; st.page = 1; load(); } }, '×')));
+  };
+  if (st.train) api('/trains/' + encodeURIComponent(st.train)).then((t) => { trainLabel = 'KA ' + t.no + ' ' + t.name; if (alive()) drawTrain(); }).catch(() => {});
   const drawComposer = () => { clear(compSlot); put(compSlot, composer(() => { st.feed = 'latest'; st.page = 1; tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === 'latest'))); load(); loadSide(); })); };
   put(main, h('div', { class: 'wrap' }, h('div', { class: 'page-h' }, h('h1', {}, 'Komunitas Pecinta Kereta Api'), h('p', { class: 'muted small' }, 'Bagikan foto, tanya jadwal, dan berdiskusi dengan sesama pecinta kereta api.')),
-    h('div', { class: 'comm' }, h('div', {}, compSlot, tabs, h('div', { class: 'row wrap-r', style: 'margin:.8rem 0' }, h('div', { class: 'grow' }, q), cat), modeBar, tagBar, feedEl), side)));
+    h('div', { class: 'comm' }, h('div', {}, compSlot, tabs, h('div', { class: 'row wrap-r', style: 'margin:.8rem 0' }, h('div', { class: 'grow' }, q), cat), modeBar, tagBar, trainBar, feedEl), side)));
   drawComposer();
   setMode(st.tab, false);
   let seq = 0;
   async function load() {
-    const my = ++seq; sync(); drawTag(); clear(feedEl);
+    const my = ++seq; sync(); drawTag(); drawTrain(); clear(feedEl);
     if (st.tab === 'users') return loadUsers(my);
     put(feedEl, skeleton(3));
     if ((st.feed === 'following' || st.feed === 'saved') && !state.user) { clear(feedEl); put(feedEl, empty('Masuk untuk melihat ' + (st.feed === 'saved' ? 'postingan tersimpan' : 'postingan dari akun yang Anda ikuti') + '.', h('a', { class: 'btn sm', href: '#/masuk?next=%2Fkomunitas' }, 'Masuk'))); return; }
     try {
-      const r = await api('/posts', { feed: st.feed, q: st.q, category: st.category, tag: st.tag, page: st.page, limit: 10 });
+      const r = await api('/posts', { feed: st.feed, q: st.q, category: st.category, tag: st.tag, train: st.train, page: st.page, limit: 10 });
       if (my !== seq || !alive()) return; clear(feedEl);
       if (!r.items.length) {
         const msg = st.feed === 'following' ? 'Belum ada postingan dari akun yang Anda ikuti.' : st.feed === 'saved' ? 'Belum ada postingan tersimpan.' : 'Belum ada postingan yang cocok dengan pencarian Anda.';
@@ -94,6 +102,7 @@ export default async function community(main, _p, alive) {
       put(side, h('div', { class: 'card' }, h('h3', {}, 'Pengguna aktif'), act.length ? act.map((u) => h('div', { class: 'mini' }, avatar(u, 'sm'), h('div', {}, h('a', { href: profileHref(u) }, u.display_name), h('div', { class: 'small muted' }, u.posts + ' postingan · ' + u.comments + ' komentar (30 hari)')))) : h('p', { class: 'small muted' }, 'Belum ada aktivitas.')),
         h('div', { class: 'card' }, h('h3', {}, 'Hashtag populer'), tags.length ? h('div', { class: 'chips' }, tags.map((t) => h('a', { class: 'badge', href: '#/komunitas?tag=' + encodeURIComponent(t.tag), onclick: (e) => { e.preventDefault(); st.tag = t.tag; st.page = 1; load(); } }, '#' + t.tag + ' · ' + t.n))) : h('p', { class: 'small muted' }, 'Belum ada hashtag.')),
         h('div', { class: 'card' }, h('h3', {}, 'Aturan singkat'), h('ul', { class: 'small muted', style: 'margin:0;padding-left:1.1rem' }, h('li', {}, 'Hormati sesama anggota.'), h('li', {}, 'Dilarang spam, SARA, dan konten tidak pantas.'), h('li', {}, 'Jangan bagikan data pribadi orang lain.'), h('li', {}, 'Gunakan tombol Laporkan bila menemukan pelanggaran.'))));
+      fieldPulseCard({ limit: 6 }).then((c) => { if (alive()) side.append(c); });
     } catch { /* sidebar is optional */ }
   }
   load(); loadSide();

@@ -1,14 +1,17 @@
 import { api } from '../api.js';
-import { h, clear, debounce, setTitle, skeleton, empty, errorBox, trainHref, stationHref, time, readQuery, writeQuery, CAT, toast } from '../ui.js';
+import { h, clear, debounce, setTitle, skeleton, empty, errorBox, trainHref, stationHref, time, timeText, readQuery, writeQuery, CAT, toast, shareUrl } from '../ui.js';
 import { downloadCsv, printSchedule, slug, stamp } from '../export.js';
 import { saveTrip, removeTrip, hasTrip } from '../watchlist.js';
+import { shareButton, shareToDm } from '../share.js';
+import { buildIcs, downloadIcs, copySummary, fmtDur as durText, isValidDate, summaryText } from '../ics.js';
+import { saveRoute, removePack, hasPack } from '../offline.js';
 
 // Trip planner: direct trains plus journeys with exactly one change. All the searching happens on
 // the server (GET /api/journeys); this page only renders the answer and keeps the form in the URL so
 // a planned trip can be shared or bookmarked.
-const KEYS = ['from', 'to', 'after', 'max_wait', 'mode', 'sort'];
+const KEYS = ['from', 'to', 'after', 'max_wait', 'mode', 'sort', 'date'];
 // Defaults are left out of the URL so a plain search keeps a short, readable link.
-const DEFAULTS = { from: '', to: '', after: '', max_wait: '360', mode: 'all', sort: 'arr' };
+const DEFAULTS = { from: '', to: '', after: '', max_wait: '360', mode: 'all', sort: 'arr', date: '' };
 const MODES = [['all', 'Langsung & 1 transit'], ['direct', 'Hanya KA langsung'], ['transfer', 'Hanya 1 transit']];
 const WAITS = [['180', 'Maks 3 jam'], ['360', 'Maks 6 jam'], ['720', 'Maks 12 jam']];
 const SORTS = [['arr', 'Tiba paling awal'], ['dep', 'Berangkat paling awal']];
@@ -29,6 +32,8 @@ export default async function rencana(main, _p, alive) {
   if (!WAITS.some(([v]) => v === st.max_wait)) st.max_wait = '360';
   if (!MODES.some(([v]) => v === st.mode)) st.mode = 'all';
   if (!SORTS.some(([v]) => v === st.sort)) st.sort = 'arr';
+  // The date only affects the calendar export and the transit-date line, never the timetable search.
+  if (st.date && !isValidDate(st.date)) st.date = '';
 
   const results = h('div', { 'aria-live': 'polite' });
   const sync = () => writeQuery('/rencana', Object.fromEntries(KEYS
@@ -39,6 +44,22 @@ export default async function rencana(main, _p, alive) {
   const fromIn = h('input', { type: 'text', value: st.from, placeholder: 'Kode atau nama, mis. GMR', 'aria-label': 'Stasiun asal', autocomplete: 'off', list: 'dl-jr', oninput: debounce((e) => { st.from = e.target.value.trim(); load(); }, 350) });
   const toIn = h('input', { type: 'text', value: st.to, placeholder: 'Kode atau nama, mis. ML', 'aria-label': 'Stasiun tujuan', autocomplete: 'off', list: 'dl-jr', oninput: debounce((e) => { st.to = e.target.value.trim(); load(); }, 350) });
   const afterIn = h('input', { type: 'time', value: st.after, 'aria-label': 'Berangkat setelah jam', onchange: (e) => { st.after = e.target.value; load(); } });
+  const todayISO = (() => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })();
+  const dateNote = h('span', { class: 'small muted rs-date-note' });
+  const syncDateNote = () => {
+    if (!st.date) { dateNote.textContent = 'hari ini'; return; }
+    const d = new Date(st.date + 'T00:00:00');
+    dateNote.textContent = Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
+  };
+  const dateIn = h('input', {
+    type: 'date', value: st.date || todayISO, 'aria-label': 'Tanggal perjalanan untuk ekspor kalender',
+    onchange: (e) => {
+      // A date equal to today is the default, so it is kept out of the URL to keep links short.
+      st.date = isValidDate(e.target.value) && e.target.value !== todayISO ? e.target.value : '';
+      syncDateNote(); sync(); updateIcs();
+    },
+  });
+  syncDateNote();
   const waitSel = h('select', { 'aria-label': 'Batas waktu tunggu saat transit', onchange: (e) => { st.max_wait = e.target.value; load(); } }, WAITS.map(([v, l]) => h('option', { value: v, selected: st.max_wait === v }, l)));
   const modeSel = h('select', { 'aria-label': 'Jenis perjalanan', onchange: (e) => { st.mode = e.target.value; load(); } }, MODES.map(([v, l]) => h('option', { value: v, selected: st.mode === v }, l)));
   const sortSel = h('select', { 'aria-label': 'Urutkan hasil', onchange: (e) => { st.sort = e.target.value; load(); } }, SORTS.map(([v, l]) => h('option', { value: v, selected: st.sort === v }, l)));
@@ -58,6 +79,7 @@ export default async function rencana(main, _p, alive) {
       field('Ke stasiun', toIn)),
     h('div', { class: 'rs-extra' },
       field('Berangkat setelah', afterIn),
+      field('Tanggal (untuk kalender)', h('span', { class: 'rs-date-wrap' }, dateIn, dateNote)),
       field('Waktu tunggu transit', waitSel),
       field('Jenis perjalanan', modeSel),
       field('Urutkan', sortSel)),
@@ -70,8 +92,12 @@ export default async function rencana(main, _p, alive) {
   const exportBtn = h('button', { class: 'btn ghost sm no-print', type: 'button', onclick: () => exportCsv(), title: 'Unduh hasil pencarian sebagai CSV' }, '⬇ Ekspor CSV');
   const printBtn = h('button', { class: 'btn ghost sm no-print', type: 'button', onclick: () => printResults() }, '🖨 Cetak');
   const saveBtn = h('button', { class: 'btn ghost sm no-print', type: 'button', onclick: () => toggleSave(), title: 'Simpan pasangan stasiun ini ke Beranda' }, '☆ Simpan');
-  exportBtn.disabled = true; printBtn.disabled = true; saveBtn.disabled = true;
-  const toolbar = h('div', { class: 'row no-print' }, saveBtn, exportBtn, printBtn);
+  const shareBtn = shareButton({ title: 'Rencana perjalanan — GAPEKA 2026', text: 'Rencana perjalanan kereta api' });
+  const icsBtn = h('button', { class: 'btn ghost sm no-print', type: 'button', onclick: () => exportIcs(), title: 'Unduh semua perjalanan yang tampil sebagai file kalender (.ics)' }, '📅 Kalender .ics');
+  const offlineBtn = h('button', { class: 'btn ghost sm no-print', type: 'button', onclick: () => toggleOffline(), title: 'Simpan rute beserta jadwal KA/stasiunnya agar bisa dibuka saat offline' }, '📥 Simpan offline');
+  shareBtn.disabled = true;
+  exportBtn.disabled = true; printBtn.disabled = true; saveBtn.disabled = true; offlineBtn.disabled = true;
+  const toolbar = h('div', { class: 'row no-print' }, saveBtn, offlineBtn, exportBtn, icsBtn, printBtn, shareBtn);
 
   main.append(h('div', { class: 'wrap' },
     h('div', { class: 'page-h' },
@@ -106,7 +132,7 @@ export default async function rencana(main, _p, alive) {
     clear(results);
     // A rejected search (unknown station, same station) explains itself even though `from`/`to` are null.
     if (r.reason) {
-      exportBtn.disabled = true; printBtn.disabled = true; saveBtn.disabled = true;
+      exportBtn.disabled = true; printBtn.disabled = true; saveBtn.disabled = true; shareBtn.disabled = true; icsBtn.disabled = true; offlineBtn.disabled = true;
       const why = r.reason === 'origin_not_found'
         ? 'Stasiun asal "' + (r.asked_from || '') + '" tidak ditemukan. Periksa kembali kode atau nama stasiunnya.'
         : r.reason === 'dest_not_found'
@@ -120,15 +146,16 @@ export default async function rencana(main, _p, alive) {
     if (!ready) {
       results.append(empty('Isi stasiun asal dan tujuan untuk mulai mencari perjalanan.',
         h('p', { class: 'small muted', style: 'margin:.5rem 0 0' }, 'Contoh: BD ke SMT, GMR ke ML, atau Jakarta Kota ke Surabaya Gubeng.')));
-      exportBtn.disabled = true; printBtn.disabled = true; saveBtn.disabled = true;
+      exportBtn.disabled = true; printBtn.disabled = true; saveBtn.disabled = true; shareBtn.disabled = true; icsBtn.disabled = true; offlineBtn.disabled = true;
       return;
     }
     // Saving is useful even when there are zero results right now (the pair stays as a shortcut), so
     // it only depends on both stations being resolved.
     saveBtn.disabled = false;
+    shareBtn.disabled = false;
     refreshSave(r);
     if (!r.items.length) {
-      exportBtn.disabled = true; printBtn.disabled = true;
+      exportBtn.disabled = true; printBtn.disabled = true; icsBtn.disabled = true; offlineBtn.disabled = true;
       const why = st.mode === 'direct'
         ? 'Tidak ada KA langsung yang berhenti di kedua stasiun. Pilih "Langsung & 1 transit" untuk melihat perjalanan dengan satu kali pindah.'
         : st.mode === 'transfer'
@@ -138,7 +165,7 @@ export default async function rencana(main, _p, alive) {
       results.append(empty('Belum ada perjalanan yang cocok.'));
       return;
     }
-    exportBtn.disabled = false; printBtn.disabled = false;
+    exportBtn.disabled = false; printBtn.disabled = false; icsBtn.disabled = false; offlineBtn.disabled = false; refreshOffline();
 
     results.append(h('div', { class: 'seg-summary' },
       h('span', { class: 'seg-route' }, h('b', {}, r.from.code), ' → ', h('b', {}, r.to.code)),
@@ -154,19 +181,45 @@ export default async function rencana(main, _p, alive) {
       const legs = it.legs;
       const body = [legCard(legs[0], 'from')];
       if (it.transfer) {
+        const slack = it.transfer.wait_minutes - (r.min_transfer || 15);
         body.push(h('li', { class: 'itn-change' },
           h('span', { class: 'itn-change-ic', 'aria-hidden': 'true' }, '⇄'),
-          h('span', {}, 'Transit di ',
-            h('a', { href: stationHref(it.transfer.code) }, h('b', {}, it.transfer.code + ' ' + it.transfer.name)),
-            h('span', { class: 'badge ok', style: 'margin-left:.4rem' }, 'tunggu ' + fmtDur(it.transfer.wait_minutes)))));
+          h('span', { class: 'itn-change-main' },
+            h('span', {}, 'Transit di ',
+              h('a', { href: stationHref(it.transfer.code) }, h('b', {}, it.transfer.code + ' ' + it.transfer.name))),
+            h('span', { class: 'itn-change-times small' },
+              h('span', {}, 'tiba ', h('b', { class: 'itn-clock' }, timeText(legs[0].arr, legs[0].day_arr))),
+              h('span', { class: 'itn-sep', 'aria-hidden': 'true' }, '·'),
+              h('span', {}, 'berangkat ', h('b', { class: 'itn-clock' }, timeText(legs[1].dep))),
+              h('span', { class: 'itn-sep', 'aria-hidden': 'true' }, '·'),
+              h('span', {}, 'tunggu ', h('b', {}, fmtDur(it.transfer.wait_minutes))),
+              slack > 0 ? h('span', { class: 'badge ok', title: 'Di atas waktu pindah minimum ' + (r.min_transfer || 15) + ' menit' }, '+' + fmtDur(slack)) : null))));
         body.push(legCard(legs[1], 'to'));
       }
+      const date = st.date || todayISO;
+      const dayLabel = new Date(date + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
       return h('article', { class: 'itn' },
         h('header', { class: 'itn-head' },
           h('div', { class: 'itn-times' },
             h('span', { class: 'itn-time' }, time(it.dep)),
             h('span', { class: 'itn-arrow', 'aria-hidden': 'true' }, '→'),
             h('span', { class: 'itn-time' }, time(it.arr, it.day_arr))),
+          h('div', { class: 'itn-actions no-print' },
+            h('button', {
+              class: 'btn ghost sm itn-act', type: 'button', title: 'Salin ringkasan perjalanan sebagai teks',
+              'aria-label': 'Salin ringkasan perjalanan ' + it.dep,
+              onclick: () => copySummary(it, { from: r.from, to: r.to, minTransfer: r.min_transfer }),
+            }, '⧉ ', h('span', { class: 'itn-act-txt' }, 'Salin ringkasan')),
+            h('button', {
+              class: 'btn ghost sm itn-act', type: 'button', title: 'Kirim ringkasan perjalanan ke pesan langsung',
+              'aria-label': 'Kirim perjalanan ' + it.dep + ' ke pesan langsung',
+              onclick: () => shareSummary(it, r),
+            }, '✉ ', h('span', { class: 'itn-act-txt' }, 'Pesan')),
+            h('button', {
+              class: 'btn ghost sm itn-act', type: 'button', title: 'Unduh perjalanan ini sebagai kalender (.ics)',
+              'aria-label': 'Unduh perjalanan ' + it.dep + ' sebagai kalender',
+              onclick: () => exportOneIcs(it, r),
+            }, '📅 ', h('span', { class: 'itn-act-txt' }, dayLabel))),
           h('div', { class: 'itn-meta' },
             h('span', { class: 'badge' }, it.transfers === 0 ? 'Langsung' : '1 transit'),
             h('span', {}, fmtDur(it.duration_minutes) + ' total'))),
@@ -174,6 +227,44 @@ export default async function rencana(main, _p, alive) {
     })));
 
     results.append(h('p', { class: 'small muted' }, 'Jam di atas adalah pola harian GAPEKA. Tanggal dan hari operasi tidak tercantum di dokumen sumber, jadi periksa kembali sebelum bepergian.'));
+    results.append(h('p', { class: 'small muted no-print' }, 'Tanggal pada tombol 📅 hanya dipakai untuk ekspor kalender; pencarian jadwal sendiri tidak berubah karena pola hariannya sama setiap hari.'));
+  }
+
+  // The calendar date used by the per-row buttons and the whole-result export.
+  const calendarDate = () => (isValidDate(st.date) ? st.date : todayISO);
+  const icsName = (suffix) => 'gapeka-' + slug(st.from) + '-ke-' + slug(st.to) + '-' + calendarDate() + (suffix || '') + '.ics';
+
+  // Send one journey to a friend as a DM. The body is the same summary the copy button produces,
+  // plus the shareable link to this exact search (filters and date already live in the hash).
+  function shareSummary(it, r) {
+    if (!it || !r.from || !r.to) return;
+    const text = summaryText(it, { from: r.from, to: r.to, minTransfer: r.min_transfer });
+    const url = shareUrl();
+    shareToDm({
+      title: 'KA ' + it.legs.map((l) => l.no).join(' + ') + ': ' + r.from.code + ' → ' + r.to.code,
+      url,
+      body: text + '\n\n' + url,
+    });
+  }
+
+  function exportOneIcs(it, r) {
+    if (!it || !r.from || !r.to) return;
+    const text = buildIcs([it], { dateISO: calendarDate(), from: r.from, to: r.to, minTransfer: r.min_transfer });
+    downloadIcs(icsName('-' + it.dep.replace(':', '')), text);
+  }
+
+  function exportIcs() {
+    if (!last || !last.items.length || !last.from || !last.to) return;
+    const dateISO = calendarDate();
+    const text = buildIcs(last.items, { dateISO, from: last.from, to: last.to, minTransfer: last.min_transfer });
+    downloadIcs(icsName(), text);
+  }
+
+  // Enabled-only-when-ready handling for the toolbar export buttons lives in draw(); this keeps the
+  // .ics button in step when only the date changed (the search results did not).
+  function updateIcs() {
+    if (icsBtn) icsBtn.disabled = !(last && last.items && last.items.length);
+    if (last) draw(last);
   }
 
   // The saved-state of the button always reflects the pair currently shown, not the last click.
@@ -194,6 +285,35 @@ export default async function rencana(main, _p, alive) {
       toast('Rencana ' + from.code + ' → ' + to.code + ' disimpan ke Beranda.');
     }
     refreshSave(last);
+  }
+
+  // Offline save of the whole planned route (Sesi 11). The button reflects whether the current pair
+  // already has a saved package, so the same control also removes it.
+  function refreshOffline() {
+    const on = !!(last && last.from && last.to && hasPack(last.from.code + '~' + last.to.code));
+    offlineBtn.textContent = on ? '📥 Tersimpan offline' : '📥 Simpan offline';
+    offlineBtn.title = on ? 'Hapus paket offline rute ini' : 'Simpan rute beserta jadwal KA/stasiunnya agar bisa dibuka saat offline';
+    offlineBtn.dataset.saved = on ? '1' : '0';
+  }
+  async function toggleOffline() {
+    if (!last || !last.from || !last.to) return;
+    const id = last.from.code + '~' + last.to.code;
+    if (hasPack(id)) {
+      removePack(id);
+      toast('Paket offline ' + last.from.code + ' → ' + last.to.code + ' dihapus.');
+      refreshOffline();
+      return;
+    }
+    offlineBtn.disabled = true; offlineBtn.textContent = 'Menyimpan…';
+    try {
+      // Cache the answer key the page actually requests (after/max_wait/mode/sort), so reopening
+      // this route offline hits a stored response instead of a different query string.
+      const query = { after: st.after, max_wait: st.max_wait, mode: st.mode, sort: st.sort };
+      await saveRoute(last, { label: last.from.name + ' → ' + last.to.name, query });
+    } finally {
+      refreshOffline();
+      offlineBtn.disabled = false;
+    }
   }
 
   async function load() {

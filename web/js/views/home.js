@@ -3,6 +3,8 @@ import { h, clear, setTitle, errorBox, history_, stationHref } from '../ui.js';
 import { searchHref } from '../search.js';
 import { avatar, ago, postHref } from '../social.js';
 import { trips, removeTrip } from '../watchlist.js';
+import { recents, removeRecent } from '../recent.js';
+import { routeBlock } from '../departures.js';
 
 const ORDER = ['jarak_jauh', 'commuter', 'lokal', 'bandara', 'barang', 'dinas'];
 const fmt = (n) => n.toLocaleString('id-ID');
@@ -89,26 +91,66 @@ export default async function home(main) {
 
   const stats = h('div', { class: 'grid stat-grid' });
 
-  // Saved journeys: local-only shortcuts to the planner. Rendered from localStorage, no API call.
-  const savedBody = h('div', { class: 'grid g3 saved-grid' });
+  // Saved journeys: local-only shortcuts to the planner, each with a "next departures" board. The
+  // board does one lightweight /api/trains call per route (cached five minutes) and reticks every
+  // minute against the WIB clock.
+  const savedBody = h('div', { class: 'grid g3 saved-grid rt-grid' });
   const savedSection = h('section', { class: 'section saved-section' },
     h('div', { class: 'section-head' },
-      h('div', {}, h('span', { class: 'eyebrow' }, 'Rencana tersimpan'), h('h2', {}, 'Perjalanan yang Anda simpan'),
-        h('p', {}, 'Pasangan stasiun dari halaman Rencana. Disimpan di perangkat ini saja, tanpa akun.')),
+      h('div', {}, h('span', { class: 'eyebrow' }, 'Rencana tersimpan'), h('h2', {}, 'Keberangkatan berikutnya'),
+        h('p', {}, 'Rute yang Anda simpan, lengkap dengan perkiraan KA berikutnya menurut jam WIB. Pola jadwal, bukan pelacakan langsung.')),
       h('a', { class: 'btn ghost sm', href: '#/rencana' }, 'Buka Rencana')),
     savedBody);
   const drawSaved = () => {
     const list = trips();
     savedSection.hidden = !list.length;
+    // Each card holds a live board (one interval subscription); drop the old ones explicitly before
+    // rebuilding so a quick “save/remove” tap does not leave stale countdowns running.
+    savedBody.querySelectorAll('.rt-body').forEach((b) => { if (b.__unsub) b.__unsub(); });
     clear(savedBody);
-    list.forEach((t) => savedBody.append(h('div', { class: 'card saved-card' },
-      h('a', { class: 'saved-link', href: '#/rencana?from=' + encodeURIComponent(t.from) + '&to=' + encodeURIComponent(t.to) },
+    list.forEach((t) => {
+      const codes = h('a', { class: 'saved-link', href: '#/rencana?from=' + encodeURIComponent(t.from) + '&to=' + encodeURIComponent(t.to) },
         h('span', { class: 'saved-codes' }, h('b', {}, t.from), h('span', { class: 'saved-arrow', 'aria-hidden': 'true' }, '→'), h('b', {}, t.to)),
-        h('span', { class: 'small muted' }, [t.fromName, t.toName].filter(Boolean).join(' → ') || 'Rencana perjalanan')),
-      h('button', { class: 'icon-btn saved-del', type: 'button', title: 'Hapus dari Beranda', 'aria-label': 'Hapus rencana ' + t.from + ' ke ' + t.to,
-        onclick: () => { removeTrip(t.from, t.to); drawSaved(); } }, '✕'))));
+        h('span', { class: 'small muted' }, [t.fromName, t.toName].filter(Boolean).join(' → ') || 'Rencana perjalanan'));
+      savedBody.append(h('div', { class: 'card saved-card rt-card' },
+        h('div', { class: 'rt-head' }, codes,
+          h('button', { class: 'icon-btn saved-del', type: 'button', title: 'Hapus dari Beranda', 'aria-label': 'Hapus rencana ' + t.from + ' ke ' + t.to,
+            onclick: () => { removeTrip(t.from, t.to); drawSaved(); } }, '✕')),
+        h('div', { class: 'rt-panel' }, routeBlock(t.from, t.to))));
+    });
   };
   drawSaved();
+
+  // Recently viewed: the last trains/stations opened, recorded locally by those views. Hidden until
+  // there is something to show; each card can be dismissed individually.
+  const recentBody = h('div', { class: 'grid recent-grid' });
+  const recentSection = h('section', { class: 'section recent-section' },
+    h('div', { class: 'section-head' },
+      h('div', {}, h('span', { class: 'eyebrow' }, 'Baru dilihat'), h('h2', {}, 'Terakhir Anda buka'),
+        h('p', {}, 'KA dan stasiun yang baru saja Anda kunjungi. Disimpan di perangkat ini saja.')),
+      h('a', { class: 'btn ghost sm', href: '#/pengaturan' }, 'Atur riwayat')),
+    recentBody);
+  const drawRecent = () => {
+    const list = recents();
+    recentSection.hidden = !list.length;
+    clear(recentBody);
+    list.forEach((x) => {
+      const train = x.type === 'train';
+      const href = train ? '#/kereta/' + encodeURIComponent(x.id) : '#/stasiun/' + encodeURIComponent(x.code);
+      const title = train ? (x.no ? x.no + ' · ' : '') + (x.name || 'KA') : 'Stasiun ' + (x.name || x.code);
+      const sub = train ? (x.relasi || 'Perjalanan KA') : ([x.name && x.code, x.area].filter(Boolean).join(' · ') || 'Stasiun');
+      recentBody.append(h('div', { class: 'card recent-card' },
+        h('a', { class: 'recent-link', href },
+          h('span', { class: 'recent-kind' }, train ? 'KA' : 'ST'),
+          h('span', { class: 'recent-txt' }, h('b', {}, title), h('span', { class: 'small muted' }, sub))),
+        h('button', {
+          class: 'icon-btn recent-del', type: 'button', title: 'Hapus dari daftar', 'aria-label': 'Hapus ' + title + ' dari daftar baru dilihat',
+          onclick: () => { removeRecent(x.type, train ? x.id : x.code); drawRecent(); },
+        }, '✕')));
+    });
+  };
+  drawRecent();
+  document.addEventListener('recents', () => { if (recentSection.isConnected) drawRecent(); });
 
   const about = h('section', { class: 'section' }, h('div', { class: 'wrap split' },
     h('div', {},
@@ -135,6 +177,7 @@ export default async function home(main) {
       h('div', { class: 'section-head' }, h('div', {}, h('span', { class: 'eyebrow' }, 'Ringkasan'), h('h2', {}, 'Statistik GAPEKA'), h('p', {}, 'Angka diambil langsung dari basis data jadwal GAPEKA 2026.'))),
       stats),
     savedSection,
+    recentSection,
     about,
     h('section', { class: 'section' },
       h('div', { class: 'section-head' }, h('div', {}, h('span', { class: 'eyebrow' }, 'Kategori'), h('h2', {}, 'Kategori perjalanan'), h('p', {}, 'Jelajahi perjalanan berdasarkan jenis layanan.')), h('a', { class: 'btn ghost sm', href: '#/jadwal' }, 'Lihat semua jadwal')),

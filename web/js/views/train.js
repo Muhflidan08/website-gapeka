@@ -2,12 +2,18 @@ import { api } from '../api.js';
 import { favButton } from '../session.js';
 import { h, clear, put, setTitle, skeleton, errorBox, crumbs, time, timeText, dwell, stationHref, REGION, CAT } from '../ui.js';
 import { downloadCsv, printPage, slug, stamp } from '../export.js';
+import { shareButton } from '../share.js';
+import { fieldReportCard } from '../fieldreport.js';
+import { trainDiscussionCard } from '../discussion.js';
+import { addRecent } from '../recent.js';
+import { compareButton } from '../compare.js';
 
 export default async function train(main, id, alive) {
   const box = h('div', { class: 'wrap min-h' }); main.append(box); box.append(skeleton(4));
   let t; try { t = await api('/trains/' + encodeURIComponent(id)); } catch (e) { clear(box).append(h('div', { class: 'section' }, e.status === 404 ? h('div', { class: 'empty' }, h('h1', { text: 'KA tidak ditemukan' }), h('a', { class: 'btn', href: '#/jadwal' }, 'Ke daftar jadwal')) : errorBox(e))); return; }
   if (!alive()) return;
   setTitle('KA ' + t.no + ' ' + t.name);
+  addRecent({ type: 'train', id: t.id, no: t.no, name: t.name, relasi: t.relasi || '', category: t.category });
   const fm = (m) => (m == null ? null : m + ' mnt');
   const hasTimes = t.stops.some((s) => s.arr || s.dep);
   const keterangan = (s) => {
@@ -57,6 +63,8 @@ export default async function train(main, id, alive) {
       h('div', { class: 'row no-print' },
         h('button', { class: 'btn ghost sm', type: 'button', onclick: () => downloadCsv('ka-' + slug(t.no + '-' + t.name) + '-' + stamp() + '.csv', csvCols, csvRows()) }, '⬇ Ekspor CSV'),
         h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'),
+        shareButton({ title: 'KA ' + t.no + ' ' + t.name, text: 'Jadwal KA ' + t.no + ' ' + t.name + ' (' + (t.relasi || '') + ')' }),
+        compareButton({ id: t.id, no: t.no, name: t.name, relasi: t.relasi || '' }),
         favButton('train', t.id, { inline: true, name: t.name }),
         h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/jadwal') }, '← Kembali'))),
     h('div', { class: 'row', style: 'gap:1.6rem;margin-top:1.1rem;padding-top:1.1rem;border-top:1px solid var(--border)' },
@@ -75,4 +83,12 @@ export default async function train(main, id, alive) {
     h('div', { class: 'note' }, 'Ketentuan hari operasi tidak tercantum pada dokumen sumber. Stasiun yang dilewati langsung tidak dicantumkan pada dokumen Jawa.'),
     tabs, pane);
   show('tabel');
+  // Field reports sit below the timetable so the schedule stays the first thing seen. Dinas trains
+  // (only origin/destination listed) do not run the normal passenger schedule, so no reports for them.
+  if (t.category !== 'dinas') fieldReportCard({ type: 'train', id: t.id, label: 'KA ' + t.no + ' ' + t.name })
+    .then((c) => { if (alive() && box.isConnected) c && box.append(c); });
+  // Per-train discussion sits after the field reports. It works for every train, including dinas,
+  // since people may still want to ask about it even though its timetable is partial.
+  trainDiscussionCard({ id: t.id, label: 'KA ' + t.no + ' ' + t.name })
+    .then((c) => { if (alive() && box.isConnected) c && box.append(c); });
 }

@@ -2,24 +2,62 @@ import { api, cached } from '../api.js';
 import { favButton } from '../session.js';
 import { h, clear, debounce, setTitle, skeleton, empty, errorBox, pager, trainHref, time, trainChips, readQuery, writeQuery, CAT } from '../ui.js';
 import { downloadCsv, printSchedule, slug, stamp } from '../export.js';
-const KEYS = ['q', 'category', 'class', 'area', 'origin', 'dest', 'dep_after', 'station', 'mode', 'facultative', 'sort', 'order', 'page'];
+import { shareButton } from '../share.js';
+import { compareButton } from '../compare.js';import { get as getPref, set as setPref } from '../prefs.js';
+const KEYS = ['q', 'category', 'class', 'area', 'operator', 'origin', 'dest', 'dep_after', 'dep_before', 'station', 'mode', 'facultative', 'sort', 'order', 'page'];
+// Quick departure windows. Values are [dep_after, dep_before]; "Malam" wraps past midnight (20:00 → 03:59).
+// The bounds are inclusive and use HH:MM only, so each window ends one minute before the next begins.
+const WINDOWS = [['', 'Semua jam', '', ''], ['pagi', 'Pagi · 04–10', '04:00', '09:59'], ['siang', 'Siang · 10–16', '10:00', '15:59'],
+  ['sore', 'Sore · 16–20', '16:00', '19:59'], ['malam', 'Malam · 20–04', '20:00', '03:59']];
+// "Kelas pelayanan" groups both carriage classes and commuter/local services. Selecting a chip adds
+// "<prefix>*" to the URL, which the API expands to a LIKE prefix match on the raw class name.
+const CLASS_GROUPS = [
+  ['Eksekutif', 'Eksekutif'],
+  ['Bisnis', 'Bisnis'],
+  ['Ekonomi', 'Ekonomi'],
+  ['Commuter / lokal', 'Commuter'],
+  ['Lokal / KRD', 'Lokal'],
+  ['Bandara', 'Bandara'],
+  ['Barang', 'Barang'],
+  ['Dinas', 'Dinas'],
+];
+const CLASS_POOL_EXCLUDE = 'Dinas';
 export default async function schedule(main, _p, alive) {
   setTitle('Jadwal Kereta Api');
-  const st = { limit: 25, ...Object.fromEntries(KEYS.map((k) => [k, ''])), ...readQuery() };
+  const st = { limit: getPref('perPage'), ...Object.fromEntries(KEYS.map((k) => [k, ''])), ...readQuery() };
   st.page = +st.page || 1;
-  let view = 'list'; try { view = localStorage.getItem('view') || 'list'; } catch { /* ignore */ }
-  const [cats, classes, areas] = await Promise.all([cached('/categories'), cached('/classes'), cached('/areas')]);
+  let view = getPref('view');
+  const [cats, classes, areas, operators] = await Promise.all([cached('/categories'), cached('/classes'), cached('/areas'), cached('/operators').catch(() => [])]);
   if (!alive()) return;
   const results = h('div', { 'aria-live': 'polite' });
   const sync = () => writeQuery('/jadwal', Object.fromEntries(KEYS.map((k) => [k, k === 'page' && st.page === 1 ? '' : st[k]])));
   const field = (label, ctl) => h('label', { class: 'f' }, label, ctl);
   const sel = (key, opts, first) => { const s = h('select', { onchange: (e) => { st[key] = e.target.value; if (key === 'category') { st['class'] = ''; fillClasses(); } st.page = 1; load(); } }, h('option', { value: '' }, first), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === v }, l))); return s; };
   const txt = (key, ph) => h('input', { type: 'text', value: st[key], placeholder: ph, list: 'dl-st', autocomplete: 'off', 'aria-label': ph, oninput: debounce((e) => { st[key] = e.target.value.trim(); st.page = 1; load(); }, 350) });
-  const classSel = h('select', { id: 'f-class', onchange: (e) => { st['class'] = e.target.value; st.page = 1; load(); } });
+  // Multi-select class chips. Each chip maps to one or more "<prefix>*" values stored comma-separated
+  // in the URL, so the filter survives a reload and can be shared.
+  const selectedClasses = () => new Set(String(st['class'] || '').split(',').map((x) => x.trim()).filter(Boolean));
+  const classChips = h('div', { class: 'chips chips-filter', role: 'group', 'aria-label': 'Kelas pelayanan' });
   function fillClasses() {
-    clear(classSel); classSel.append(h('option', { value: '' }, 'Semua kelas'));
-    const seen = new Set();
-    classes.filter((c) => !st.category || c.category === st.category).forEach((c) => { if (seen.has(c.class)) return; seen.add(c.class); classSel.append(h('option', { value: c.class, selected: st['class'] === c.class }, c.class)); });
+    const on = selectedClasses();
+    const pool = classes.filter((c) => !st.category || c.category === st.category);
+    clear(classChips);
+    CLASS_GROUPS.forEach(([label, prefix]) => {
+      // Hide groups that have no trains in the current category (e.g. "Dinas" inside "jarak_jauh").
+      if (!pool.some((c) => String(c.class || '').startsWith(prefix))) return;
+      const value = prefix + '*';
+      const pressed = on.has(value);
+      classChips.append(h('button', {
+        type: 'button', class: 'chip-filter', 'aria-pressed': String(pressed), onclick: (e) => {
+          const next = selectedClasses();
+          if (next.has(value)) next.delete(value); else next.add(value);
+          st['class'] = [...next].join(','); st.page = 1;
+          e.currentTarget.setAttribute('aria-pressed', String(next.has(value)));
+          load();
+        },
+      }, label));
+    });
+    if (!classChips.childNodes.length) classChips.append(h('span', { class: 'small muted' }, 'Tidak ada kelas untuk kategori ini.'));
   }
   fillClasses();
   const qIn = h('input', { type: 'search', value: st.q, placeholder: 'Nama KA, nomor, relasi, stasiun…', 'aria-label': 'Cari', 'data-f': 'q', oninput: debounce((e) => { st.q = e.target.value.trim(); st.page = 1; load(); }, 350) });
@@ -36,7 +74,22 @@ export default async function schedule(main, _p, alive) {
   // filters boardings at the origin. Kept visually separate so it reads as a trip planner.
   const originIn = txt('origin', 'Kode atau nama, mis. GMR');
   const destIn = txt('dest', 'Kode atau nama, mis. SLO');
-  const depIn = h('input', { type: 'time', value: st.dep_after, 'aria-label': 'Berangkat setelah jam', onchange: (e) => { st.dep_after = e.target.value; st.page = 1; load(); } });
+  const depAfterIn = h('input', { type: 'time', value: st.dep_after, 'aria-label': 'Berangkat dari jam', onchange: (e) => { st.dep_after = e.target.value; st.page = 1; load(); } });
+  const depBeforeIn = h('input', { type: 'time', value: st.dep_before, 'aria-label': 'Berangkat sampai jam', onchange: (e) => { st.dep_before = e.target.value; st.page = 1; load(); } });
+  const windowSeg = h('div', { class: 'seg seg-wrap', role: 'group', 'aria-label': 'Rentang jam berangkat' },
+    WINDOWS.map(([key, label, after, before]) => h('button', {
+      type: 'button', 'data-w': key, 'aria-pressed': String(st.dep_after === after && st.dep_before === before),
+      onclick: (e) => {
+        st.dep_after = after; st.dep_before = before; st.page = 1;
+        depAfterIn.value = after; depBeforeIn.value = before;
+        windowSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.w === key)));
+        load();
+      },
+    }, label)));
+  const syncWindowSeg = () => windowSeg.querySelectorAll('button').forEach((b) => {
+    const w = WINDOWS.find(([k]) => k === b.dataset.w);
+    b.setAttribute('aria-pressed', String(st.dep_after === w[2] && st.dep_before === w[3]));
+  });
   const swap = () => { const a = originIn.value; originIn.value = destIn.value; destIn.value = a; st.origin = originIn.value.trim(); st.dest = destIn.value.trim(); st.page = 1; load(); };
   const routeBox = h('div', { class: 'route-search' },
     h('div', { class: 'rs-grid' },
@@ -44,24 +97,31 @@ export default async function schedule(main, _p, alive) {
       h('button', { class: 'btn ghost sm rs-swap', type: 'button', onclick: swap, title: 'Tukar stasiun asal dan tujuan', 'aria-label': 'Tukar stasiun asal dan tujuan' },
         h('span', { class: 'rs-swap-ic', 'aria-hidden': 'true' }, '⇄'), h('span', { class: 'rs-swap-txt' }, 'Tukar arah')),
       field('Ke stasiun', destIn)),
-    field('Berangkat setelah jam', depIn),
-    h('p', { class: 'small muted rs-hint' }, 'Isi kedua stasiun untuk mencari perjalanan yang benar-benar berhenti di keduanya, sesuai urutan perjalanan.'));
+    windowSeg,
+    h('div', { class: 'rs-window' }, field('Berangkat dari jam', depAfterIn), field('Sampai jam', depBeforeIn)),
+    h('p', { class: 'small muted rs-hint' }, 'Isi kedua stasiun untuk mencari perjalanan yang benar-benar berhenti di keduanya, sesuai urutan perjalanan. Rentang yang melewati tengah malam (mis. Malam 20–04) juga didukung.'));
 
   const reset = () => { KEYS.forEach((k) => { st[k] = ''; }); st.page = 1; location.hash = '#/jadwal'; };
+  // Operator names come from the API's /operators list (counts included), so the label always matches
+  // the value the thread filter expects.
+  const operatorSel = h('select', { onchange: (e) => { st.operator = e.target.value; st.page = 1; load(); } },
+    h('option', { value: '' }, 'Semua operator'),
+    operators.map((o) => h('option', { value: o.operator, selected: st.operator === o.operator }, o.operator + ' (' + o.trains.toLocaleString('id-ID') + ')')));
   const panel = h('aside', { class: 'card filters', 'aria-label': 'Filter jadwal' },
     h('div', { class: 'row between' }, h('h2', {}, 'Cari perjalanan'), h('button', { class: 'btn ghost sm', type: 'button', onclick: reset, title: 'Reset filter' }, '↺')),
     routeBox,
     h('h2', { class: 'filters-sub' }, 'Filter tambahan'),
     field('Kata kunci', qIn),
     field('Kategori', sel('category', cats.map((c) => [c.id, c.name]), 'Semua kategori')),
-    field('Kelas pelayanan', classSel),
+    h('div', { class: 'f' }, h('span', {}, 'Kelas pelayanan'), classChips),
+    field('Operator', operatorSel),
     field('Wilayah (DAOP/DIVRE)', sel('area', areas.map((a) => [a.code, a.name]), 'Semua wilayah')),
     field('Melewati stasiun', txt('station', 'mis. JNG atau Cirebon')),
     field('Jenis lewat', modeSel),
     field('Jenis operasi', facSel),
     field('Urutkan', sortSel), dl);
   panel.addEventListener('input', fillDl);
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tampilan' }, [['list', 'List'], ['card', 'Card'], ['table', 'Table']].map(([v, l]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(view === v), onclick: (e) => { view = v; try { localStorage.setItem('view', v); } catch { /* ignore */ } seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); if (last) draw(last); } }, l)));
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tampilan' }, [['list', 'List'], ['card', 'Card'], ['table', 'Table']].map(([v, l]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(view === v), onclick: (e) => { view = v; setPref('view', v); seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); if (last) draw(last); } }, l)));
   const syncSeg = () => seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
   // Export the whole filtered result set (by re-running the same search page by page).
   const exportCols = () => [
@@ -100,10 +160,10 @@ export default async function schedule(main, _p, alive) {
   const printBtn = h('button', { class: 'btn ghost sm no-print', type: 'button', onclick: () => printSchedule({ items: last ? last.items : [], total: last ? last.total : 0, segment: last && last.segment, rows: () => fetchAll(), cols: exportCols() }) }, '🖨 Cetak');
   main.append(h('div', { class: 'wrap' },
     h('div', { class: 'page-h' }, h('h1', {}, 'Jadwal Kereta Api'), h('p', {}, 'Cari perjalanan dari satu stasiun ke stasiun lain, lengkap dengan jam berangkat. Filter dan pengurutan tersimpan pada tautan halaman.')),
-    h('div', { class: 'layout' }, panel, h('div', {}, h('div', { class: 'row between', style: 'margin-bottom:1rem' }, h('div', { class: 'row grow' }, exportBtn, printBtn), seg), results))));
+    h('div', { class: 'layout' }, panel, h('div', {}, h('div', { class: 'row between', style: 'margin-bottom:1rem' }, h('div', { class: 'row grow' }, exportBtn, printBtn, shareButton({ title: 'Jadwal KA GAPEKA 2026', text: 'Jadwal kereta api dari GAPEKA 2026' })), seg), results))));
   let last = null, seq = 0;
   async function load() {
-    const my = ++seq; sync(); clear(results).append(skeleton());
+    const my = ++seq; sync(); syncWindowSeg(); clear(results).append(skeleton());
     try {
       const r = await api('/trains', { ...Object.fromEntries(KEYS.map((k) => [k, st[k]])), limit: st.limit });
       if (my !== seq || !alive()) return; last = r; draw(r);
@@ -116,10 +176,13 @@ export default async function schedule(main, _p, alive) {
   function segSummary(r) {
     const m = r.segment; if (!m) return null;
     if (m.from && m.to && m.ordered) {
+      const window = m.dep_after && m.dep_before
+        ? (m.dep_after <= m.dep_before ? 'berangkat ' + m.dep_after + '–' + m.dep_before : 'berangkat ≥ ' + m.dep_after + ' atau ≤ ' + m.dep_before)
+        : m.dep_after ? 'berangkat ≥ ' + m.dep_after : m.dep_before ? 'berangkat ≤ ' + m.dep_before : '';
       return h('div', { class: 'seg-summary' },
         h('span', { class: 'seg-route' }, h('b', {}, m.from.code), ' → ', h('b', {}, m.to.code)),
         h('span', { class: 'small muted' }, (m.from.name || '') + ' ke ' + (m.to.name || '')),
-        m.dep_after ? h('span', { class: 'badge ok' }, 'berangkat ≥ ' + m.dep_after) : null);
+        window ? h('span', { class: 'badge ok' }, window) : null);
     }
     const missingFrom = m.asked_from && !m.from;
     const missingTo = m.asked_to && !m.to;
@@ -166,11 +229,12 @@ export default async function schedule(main, _p, alive) {
           h('td', { class: 't' }, depOf(t)), h('td', { class: 't' }, arrOf(t)),
           h('td', { class: 't' }, String(t.n_stops)),
           h('td', { class: 'small' }, t.areas.join(', ') || '–'),
-          h('td', {}, favButton('train', t.id, { inline: true, name: t.name }))))))));
+          h('td', {}, h('div', { class: 'row', style: 'gap:.35rem;flex-wrap:nowrap;justify-content:flex-end' }, compareButton(t, { inline: true }), favButton('train', t.id, { inline: true, name: t.name })))))))));
     } else {
       results.append(h('div', { class: view === 'card' ? 'cards' : 'list' }, r.items.map((t) => h('div', { class: 'item' },
         view === 'card' ? null : h('span', { class: 'no' }, t.no),
-        h('div', {}, h('a', { class: 'stretch', href: trainHref(t.id) }, h('strong', {}, (view === 'card' ? t.no + ' · ' : '') + t.name)), h('div', { class: 'small muted' }, (t.origin_name || '?') + ' (' + t.origin_code + ') → ' + (t.dest_name || '?') + ' (' + t.dest_code + ')'), h('div', { style: 'margin-top:.35rem' }, trainChips(t)), t.areas.length ? h('div', { class: 'chips', style: 'margin-top:.35rem' }, t.areas.map((a) => h('span', { class: 'badge area' }, a))) : null),
+        h('div', {}, h('a', { class: 'stretch', href: trainHref(t.id) }, h('strong', {}, (view === 'card' ? t.no + ' · ' : '') + t.name)), h('div', { class: 'small muted' }, (t.origin_name || '?') + ' (' + t.origin_code + ') → ' + (t.dest_name || '?') + ' (' + t.dest_code + ')'), h('div', { style: 'margin-top:.35rem' }, trainChips(t)), t.areas.length ? h('div', { class: 'chips', style: 'margin-top:.35rem' }, t.areas.map((a) => h('span', { class: 'badge area' }, a))) : null,
+        h('div', { class: 'cmp-inline', style: 'margin-top:.4rem' }, compareButton(t, { inline: true }), h('span', { class: 'small muted' }, 'Bandingkan'))),
         h('div', { class: 'times' }, depOf(t), ' → ', arrOf(t), h('div', { class: 'small muted', style: 'font-weight:400' }, t.n_stops + ' stasiun tercantum')), favButton('train', t.id, { name: t.name })))));
     }
     results.append(pager(r, (p) => { st.page = p; load(); window.scrollTo(0, 0); }));

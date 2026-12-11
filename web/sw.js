@@ -6,19 +6,22 @@
 //   - Public read-only API      -> network first, cached copy as the offline fallback
 //   - Everything else           -> untouched, so auth, uploads and mutations keep their normal
 //                                  behaviour and nothing private ever lands in a shared cache.
-const CACHE_VERSION = 'gapeka-v3';
+const CACHE_VERSION = 'gapeka-v26';
 const SHELL_CACHE = CACHE_VERSION + '-shell';
 const DATA_CACHE = CACHE_VERSION + '-data';
 const MEDIA_CACHE = CACHE_VERSION + '-media';
+// Explicitly saved offline routes live here. They are never trimmed automatically, so a route the
+// reader prepared stays available no matter how much else they browse afterwards.
+const PINNED_CACHE = CACHE_VERSION + '-pinned';
 
 const SHELL = [
-  '/', '/index.html', '/manifest.webmanifest', '/css/style.css', '/js/app.js', '/js/theme-init.js',
+  '/', '/index.html', '/manifest.webmanifest', '/css/style.css', '/js/app.js', '/js/theme-init.js', '/js/prefs.js',
   '/img/icon.svg', '/img/icon-maskable.svg', '/fonts/inter.woff2', '/fonts/pjs.woff2',
 ];
 
 // Read-only endpoints whose responses are public and safe to cache. Anything else under /api
 // (auth, users, posts, notifications, favorites, admin, …) is left to the browser.
-const PUBLIC_API = ['/api/trains', '/api/stations', '/api/stats', '/api/categories', '/api/classes', '/api/areas', '/api/autocomplete', '/api/resolve', '/api/journeys', '/api/versions'];
+const PUBLIC_API = ['/api/trains', '/api/stations', '/api/stats', '/api/categories', '/api/classes', '/api/areas', '/api/autocomplete', '/api/resolve', '/api/journeys', '/api/versions', '/api/operators'];
 const isPublicApi = (path) => PUBLIC_API.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?'));
 
 self.addEventListener('install', (event) => {
@@ -33,7 +36,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.map((name) => (name.startsWith('gapeka-') && ![SHELL_CACHE, DATA_CACHE, MEDIA_CACHE].includes(name) ? caches.delete(name) : null)));
+    await Promise.all(names.map((name) => (name.startsWith('gapeka-') && ![SHELL_CACHE, DATA_CACHE, MEDIA_CACHE, PINNED_CACHE].includes(name) ? caches.delete(name) : null)));
     await self.clients.claim();
   })());
 });
@@ -96,15 +99,84 @@ async function handleNavigation(request) {
   }
 }
 
+// Saved offline routes: messages from the page. `precache` fetches every URL and stores it in the
+// pinned cache (never trimmed); `uncache` removes specific URLs again. Both answer on the supplied
+// MessageChannel port so the page can show an accurate result instead of a hopeful toast.
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  const port = event.ports && event.ports[0];
+  if (data.type === 'precache' && Array.isArray(data.urls)) {
+    event.waitUntil((async () => {
+      const cache = await caches.open(PINNED_CACHE);
+      let ok = 0, fail = 0;
+      await Promise.all(data.urls.map(async (url) => {
+        try {
+          const res = await fetch(url, { cache: 'no-cache' });
+          if (res && res.ok) { await cache.put(url, res.clone()); ok++; }
+          else fail++;
+        } catch { fail++; }
+      }));
+      if (port) port.postMessage({ ok, fail });
+    })());
+    return;
+  }
+  if (data.type === 'uncache' && Array.isArray(data.urls)) {
+    event.waitUntil((async () => {
+      const cache = await caches.open(PINNED_CACHE);
+      await Promise.all(data.urls.map((url) => cache.delete(url)));
+      if (port) port.postMessage({ ok: data.urls.length, fail: 0 });
+    })());
+    return;
+  }
+  if (data.type === 'clearPinned') {
+    event.waitUntil(caches.delete(PINNED_CACHE).then(() => { if (port) port.postMessage({ ok: 1, fail: 0 }); }));
+  }
+  if (data.type === 'pinnedCount') {
+    event.waitUntil(caches.open(PINNED_CACHE).then((c) => c.keys()).then((keys) => { if (port) port.postMessage({ count: keys.length }); }));
+  }
+});
+
 async function handleApi(request) {
   try {
     return await networkFirst(request, DATA_CACHE, 120);
   } catch {
+    // Pinned (explicitly saved) responses are consulted next, so a saved route survives even after
+    // the opportunistic data cache has been trimmed.
+    try {
+      const pinned = await caches.open(PINNED_CACHE);
+      const exact = await pinned.match(request, { ignoreSearch: false });
+      if (exact) return exact;
+      const relaxed = await pinnedFallback(pinned, request);
+      if (relaxed) return relaxed;
+    } catch { /* pinned cache unavailable */ }
     return new Response(JSON.stringify({ error: 'Anda sedang offline dan data ini belum pernah dimuat di perangkat ini. Buka halaman ini saat terhubung untuk menyimpannya.' }), {
       status: 503, headers: { 'content-type': 'application/json; charset=utf-8' },
     });
   }
 }
+
+// A saved package stores the exact URLs it downloaded, but the page may ask again with a few extra
+// options (a station's `dinas` flag, a journey re-opened with another `after`). For a single-resource
+// path the query is irrelevant, so match on the path alone; a journey answer must keep its from/to
+// pair, otherwise one saved route would answer for another.
+async function pinnedFallback(cache, request) {
+  const url = new URL(request.url);
+  const isJourney = url.pathname === '/api/journeys';
+  const want = url.searchParams;
+  const keys = await cache.keys();
+  for (const key of keys) {
+    const k = new URL(key.url);
+    if (k.pathname !== url.pathname) continue;
+    if (isJourney) {
+      if (norm(k.searchParams.get('from')) !== norm(want.get('from'))) continue;
+      if (norm(k.searchParams.get('to')) !== norm(want.get('to'))) continue;
+    }
+    const hit = await cache.match(key, { ignoreSearch: true });
+    if (hit) return hit;
+  }
+  return null;
+}
+const norm = (s) => String(s || '').trim().toUpperCase();
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -128,6 +200,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(req, SHELL_CACHE));
     return;
   }
-  // Fonts, icons and other static media are content that rarely changes: cache first for speed.
+  // Anything not in the shell and not an upload is still same-origin app code: keep the offline
+  // copy for modules the shell list does not enumerate (e.g. web/js/paginate.js).
   event.respondWith(cacheFirst(req, SHELL_CACHE));
 });

@@ -3,6 +3,8 @@ import { h, put, clear, setTitle, skeleton, empty, errorBox, pager, crumbs, toas
 import { state, needLogin } from '../session.js';
 import { postCard, avatar, profileHref } from '../social.js';
 import { followButton, friendButton, peopleDialog } from '../people.js';
+import { icon } from '../icons.js';
+const iconChat = () => icon('chat', { size: 16 });
 
 export default async function profile(main, username, alive) {
   const box = h('div', { class: 'wrap' }); put(main, box); put(box, skeleton(3));
@@ -53,7 +55,12 @@ export default async function profile(main, username, alive) {
   const drawActs = () => {
     clear(acts);
     if (u.is_me) put(acts, h('a', { class: 'btn ghost', href: '#/akun' }, 'Edit profil'));
-    else if (state.user) put(acts, friendButton(u, { onChange: () => head() }), followButton(u, { onChange: (x) => { u.followers = x.followers; head(); } }));
+    else if (state.user) {
+      put(acts, friendButton(u, { onChange: () => head() }), followButton(u, { onChange: (x) => { u.followers = x.followers; head(); } }));
+      // Direct messaging is limited to accepted friends; the server enforces the same rule.
+      const canMsg = u.friend_status === 'friends' && u.message_state !== 'blocked' && u.message_state !== 'blocked_by_them';
+      if (canMsg) put(acts, h('a', { class: 'btn', href: '#/pesan/' + encodeURIComponent(u.username) }, iconChat(), ' Pesan'));
+    }
     else put(acts, h('button', { class: 'btn', type: 'button', onclick: needLogin }, 'Tambah Teman'),
       h('button', { class: 'btn ghost', type: 'button', onclick: needLogin }, '+ Ikuti'));
   };

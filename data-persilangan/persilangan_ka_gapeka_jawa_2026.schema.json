@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "persilangan_ka_gapeka_jawa_2026.schema.json",
+  "title": "Data Deteksi Persilangan KA - Gapeka Jawa 2026",
+  "description": "Skema untuk persilangan_ka_gapeka_jawa_2026.json. Setiap peristiwa (persilangan/penyusulan) adalah pasangan dua KA pada satu stasiun, diambil dari kolom Keterangan Buku Perjalanan KA.",
+  "type": "object",
+  "required": ["metadata", "panduan_untuk_agent", "kamus", "ringkasan", "persilangan", "penyusulan", "indeks", "stasiun", "ka", "kualitas_data"],
+  "properties": {
+    "metadata": { "type": "object" },
+    "panduan_untuk_agent": { "type": "array", "items": { "type": "string" } },
+    "kamus": { "type": "object", "description": "Arti simbol, status perhentian, nilai verifikasi, dan field turunan." },
+    "ringkasan": { "type": "object" },
+    "persilangan": { "type": "array", "items": { "$ref": "#/$defs/peristiwa" } },
+    "penyusulan": { "type": "array", "items": { "$ref": "#/$defs/peristiwa" } },
+    "indeks": {
+      "type": "object",
+      "required": ["persilangan_per_stasiun", "persilangan_per_ka", "penyusulan_per_stasiun", "penyusulan_per_ka"],
+      "additionalProperties": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string", "pattern": "^[XS][0-9]{4}$" } } }
+    },
+    "stasiun": {
+      "type": "object",
+      "description": "Kunci = kode stasiun.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["nama", "jumlah_persilangan", "jumlah_penyusulan"],
+        "properties": { "nama": { "type": "string" }, "jumlah_persilangan": { "type": "integer" }, "jumlah_penyusulan": { "type": "integer" } }
+      }
+    },
+    "ka": {
+      "type": "object",
+      "description": "Kunci = nomor KA (string).",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["relasi", "halaman", "jumlah_stasiun"],
+        "properties": {
+          "nama_ka": { "type": ["string", "null"] },
+          "relasi": { "type": "string" },
+          "jenis_relasi": { "enum": ["Relasi", "Lintas Pelayanan"] },
+          "halaman": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+          "jumlah_stasiun": { "type": "integer" },
+          "jumlah_persilangan": { "type": "integer" },
+          "jumlah_penyusulan": { "type": "integer" }
+        }
+      }
+    },
+    "kualitas_data": { "type": "object" }
+  },
+  "$defs": {
+    "peristiwa": {
+      "type": "object",
+      "required": ["id", "jenis", "stasiun", "ka", "verifikasi", "ringkasan", "sumber"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[XS][0-9]{4}$", "description": "X = persilangan, S = penyusulan." },
+        "jenis": { "enum": ["persilangan", "penyusulan"] },
+        "stasiun": {
+          "type": "object",
+          "required": ["kode", "nama"],
+          "properties": { "kode": { "type": "string" }, "nama": { "type": "string" } }
+        },
+        "ka": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/blok_ka" } },
+        "jarak_waktu_menit": { "type": ["number", "null"], "description": "0 berarti kedua KA berada di stasiun pada waktu tumpang tindih. null bila tidak dapat dihitung." },
+        "verifikasi": { "enum": ["dua_arah_konsisten", "dua_arah_simbol_berbeda", "satu_arah", "mitra_tidak_ditemukan", "stasiun_tidak_ada_di_ka_mitra"] },
+        "ringkasan": { "type": "string", "description": "Kalimat bahasa Indonesia siap pakai untuk jawaban atau embedding." },
+        "sumber": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ka", "halaman", "keterangan_asli"],
+            "properties": { "ka": { "type": "string" }, "halaman": { "type": "integer" }, "keterangan_asli": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "blok_ka": {
+      "type": "object",
+      "required": ["no_ka", "peran"],
+      "properties": {
+        "no_ka": { "type": "string" },
+        "nama_ka": { "type": ["string", "null"] },
+        "relasi": { "type": "string" },
+        "peran": { "enum": ["bersilang", "menyusul", "disusul"] },
+        "ditemukan_di_buku": { "type": "boolean", "description": "Hanya ada (bernilai true/false) bila KA mitra bermasalah." },
+        "status_perhentian": { "enum": ["awal", "akhir", "berhenti", "langsung", "berhenti_sb", "lainnya"] },
+        "datang": { "type": ["string", "null"], "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$" },
+        "berangkat": { "type": ["string", "null"], "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$" },
+        "waktu_acuan": { "type": ["string", "null"] },
+        "hari_ke": { "type": ["integer", "null"] },
+        "no_urut_stasiun": { "type": "integer" },
+        "halaman": { "type": "integer" },
+        "kualifikasi_asli": { "type": ["string", "null"] },
+        "keterangan": { "type": "string" }
+      }
+    }
+  }
+}

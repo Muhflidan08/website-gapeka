@@ -6,6 +6,7 @@ const { singleFile, processImage, removeFiles, url } = require('../uploads');
 const { audit } = require('../appdb');
 const S = require('../social');
 const F = require('../friends');
+const DM = require('../dm');
 const P = require('../people');
 const { int } = require('../util');
 const GENDERS = ['laki-laki', 'perempuan', 'tidak-disebutkan'];
@@ -21,7 +22,9 @@ module.exports = (appdb) => {
   const publicView = (u, viewer) => ({ id: u.id, username: u.username, display_name: u.display_name, bio: u.bio || '', avatar: url(u.avatar), banner: url(u.banner),
     role: u.role === 'admin' ? 'admin' : 'user', joined_at: u.created_at, ...counts(u.id), is_me: !!viewer && viewer.id === u.id,
     is_following: !!viewer && !!appdb.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(viewer.id, u.id),
-    friend_status: F.statusFor(appdb, viewer && viewer.id, u.id) });
+    friend_status: F.statusFor(appdb, viewer && viewer.id, u.id),
+    can_message: !!viewer && u.id !== viewer.id && DM.canMessage(appdb, viewer.id, u.id).ok,
+    message_state: !viewer || u.id === viewer.id ? 'none' : DM.canMessage(appdb, viewer.id, u.id).state });
   const privateView = (u) => ({ ...publicView(u, { id: u.id }), email: u.email, email_verified: !!u.email_verified_at, gender: u.gender || '', birthplace: u.birthplace || '', birthdate: u.birthdate || '', friend_requests_incoming: F.pendingIn(appdb, u.id) });
 
   r.get('/users/active', (req, res) => {

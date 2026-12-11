@@ -28,19 +28,23 @@ function createApp(db = open(false), appdb = openApp()) {
   app.use('/api/favorites', require('./routes/favorites')(db, appdb));
   const posts = require('./routes/posts')(db, appdb);
   const reports = require('./routes/reports')(appdb);
+  const messages = require('./routes/messages')(appdb);
   const users = require('./routes/users')(appdb);
   const friends = require('./routes/friends')(appdb);
   app.use('/api/posts', posts);
   app.use('/api/comments', require('./routes/comments')(appdb, posts.limits.actLimit));
   app.use('/api/notifications', require('./routes/notifications')(appdb));
+  app.use('/api/messages', messages);
   app.use('/api/reports', reports);
+  const field = require('./fieldreports')(db, appdb);
+  app.use('/api/field', field);
   app.use('/api/admin', require('./routes/admin')(db, appdb));
   app.use('/api/friends', friends);
   // Liveness probe. Must be mounted before the `users` router, whose GET /:username would
   // otherwise swallow /api/health as an unknown profile.
   app.get('/api/health', (_req, res) => res.json({ ok: true, version: VERSION }));
   app.use('/api', users);
-  app.locals.limits = { ...authRouter.limits, ...posts.limits, ...reports.limits, ...users.limits, ...friends.limits }; app.locals.appdb = appdb;
+  app.locals.limits = { ...authRouter.limits, ...posts.limits, ...reports.limits, ...users.limits, ...friends.limits, ...messages.limits, ...field.limits }; app.locals.appdb = appdb; app.locals.db = db;
   app.use('/uploads', express.static(UP_DIR, { maxAge: '30d', immutable: true, index: false, dotfiles: 'ignore' }));
   app.use('/api', require('./routes/meta')(db));
   // Dataset download lives under /api/stations but must be mounted before the stations router:

@@ -1,8 +1,9 @@
 import { getVersion } from './version.js';
-const VERSIONED_PREFIXES = ['/stats', '/categories', '/classes', '/areas', '/autocomplete', '/resolve', '/trains', '/stations', '/journeys', '/versions'];
+const VERSIONED_PREFIXES = ['/stats', '/categories', '/classes', '/areas', '/autocomplete', '/resolve', '/trains', '/stations', '/journeys', '/versions', '/operators'];
 function shouldVersion(path) { return VERSIONED_PREFIXES.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?')); }
-// Fetch API wrapper. All data comes from the backend JSON API.
-export async function api(path, params = {}, opts = {}) {
+// Build the exact URL the API wrapper will request. Exported so offline precache can store the same
+// key (version + query included) the reader will later look up while offline.
+export function apiUrl(path, params = {}) {
   const qs = new URLSearchParams();
   const merged = { ...params };
   if (shouldVersion(path) && (merged.version == null || merged.version === '')) {
@@ -10,7 +11,11 @@ export async function api(path, params = {}, opts = {}) {
     if (v) merged.version = v;
   }
   for (const [k, v] of Object.entries(merged)) if (v !== '' && v != null) qs.set(k, v);
-  const url = '/api' + path + (qs.toString() ? '?' + qs : '');
+  return '/api' + path + (qs.toString() ? '?' + qs : '');
+}
+// Fetch API wrapper. All data comes from the backend JSON API.
+export async function api(path, params = {}, opts = {}) {
+  const url = apiUrl(path, params);
   let res;
   try { res = await fetch(url, opts.method ? { method: opts.method, headers: { 'content-type': 'application/json', 'x-requested-with': 'gapeka' }, body: opts.body ? JSON.stringify(opts.body) : undefined } : undefined); } catch { throw new Error('Tidak dapat terhubung ke server.'); }
   let body = null;

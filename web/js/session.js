@@ -1,19 +1,19 @@
 import { api, send } from './api.js';
 import { h, toast } from './ui.js';
-export const state = { user: null, unread: 0, expired: false, favs: { train: new Set(), station: new Set() } };
+export const state = { user: null, unread: 0, dm: 0, expired: false, favs: { train: new Set(), station: new Set() } };
 const emit = () => document.dispatchEvent(new CustomEvent('session'));
 export async function refresh() {
   try {
     const { user } = await api('/auth/me'); state.user = user;
     if (user) { const f = await api('/favorites/ids'); state.favs = { train: new Set(f.train), station: new Set(f.station) }; }
-    else state.favs = { train: new Set(), station: new Set() };
-  } catch (e) { state.user = null; if (e && e.code === 'session_expired') state.expired = true; }
+    else { state.favs = { train: new Set(), station: new Set() }; state.dm = 0; }
+  } catch (e) { state.user = null; state.dm = 0; if (e && e.code === 'session_expired') state.expired = true; }
   await refreshUnread(false);
   emit();
 }
 export async function refreshUnread(announce = true) {
-  if (!state.user) { state.unread = 0; return; }
-  try { state.unread = (await api('/notifications/count')).unread; } catch { /* keep previous */ }
+  if (!state.user) { state.unread = 0; state.dm = 0; return; }
+  try { const r = await api('/notifications/count'); state.unread = r.unread; state.dm = r.dm || 0; } catch { /* keep previous */ }
   if (announce) emit();
 }
 export const isAdmin = () => !!state.user && state.user.role === 'admin';

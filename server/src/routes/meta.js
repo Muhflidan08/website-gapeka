@@ -37,6 +37,16 @@ module.exports = (db) => {
       : db.prepare('SELECT class,category,COUNT(*) trains FROM trains GROUP BY class,category ORDER BY category,class').all();
     res.json(rows);
   });
+  // Distinct operators with a train count, for the schedule's operator filter. Only operators that
+  // actually own trains in the active version are listed; the NULL bucket is skipped.
+  r.get('/operators', (req, res) => {
+    const versioned = hasVersioning(db);
+    const version = resolveVersionId(db, req.query.version);
+    const rows = versioned
+      ? db.prepare("SELECT operator, COUNT(*) trains FROM trains WHERE operator IS NOT NULL AND operator != '' AND version_id=? GROUP BY operator ORDER BY trains DESC, operator").all(version)
+      : db.prepare("SELECT operator, COUNT(*) trains FROM trains WHERE operator IS NOT NULL AND operator != '' GROUP BY operator ORDER BY trains DESC, operator").all();
+    res.json(rows);
+  });
   r.get('/versions', (_req, res) => {
     if (!hasVersioning(db)) return res.json({ active: '2026', items: [{ id: '2026', name: 'GAPEKA 2026', status: 'active' }] });
     const items = db.prepare("SELECT id,name,status,effective_from,effective_to,source,imported_at FROM gapeka_versions ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, id DESC").all();

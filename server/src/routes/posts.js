@@ -21,11 +21,13 @@ module.exports = (db, appdb) => {
   };
   const one = (id, req) => S.hydratePosts(appdb, db, [appdb.prepare(S.POST_SELECT + ' WHERE p.id=@id').get({ me: S.me(req), id })], req.user)[0];
   const stationOk = (code) => { if (!code) return null; const s = db.prepare('SELECT code FROM stations WHERE code=? COLLATE NOCASE').get(code); if (!s) throw httpError(400, 'Stasiun tidak ditemukan.', 'station'); return s.code; };
+  const trainOk = (id) => { if (!id) return null; const t = db.prepare('SELECT id FROM trains WHERE id=?').get(id); if (!t) throw httpError(400, 'KA tidak ditemukan.', 'train'); return t.id; };
   const fields = (b, partial) => {
     const out = {};
     if (!partial || b.caption !== undefined) { const c = String(b.caption ?? '').trim(); if (c.length > 1000) throw httpError(400, 'Caption maksimal 1000 karakter.', 'caption'); out.caption = c; }
     if (!partial || b.category !== undefined) { const c = String(b.category || 'foto'); if (!S.CATEGORIES[c]) throw httpError(400, 'Kategori tidak valid.', 'category'); out.category = c; }
     if (!partial || b.station !== undefined) out.station = stationOk(String(b.station || '').trim());
+    if (!partial || b.train !== undefined) out.train = trainOk(String(b.train || '').trim());
     if (out.caption !== undefined) { out.tags = S.extractTags(out.caption); if (out.tags.length > 10) throw httpError(400, 'Maksimal 10 hashtag per postingan.', 'caption'); }
     return out;
   };
@@ -38,6 +40,7 @@ module.exports = (db, appdb) => {
     if (q.q) { const s = String(q.q).trim().slice(0, 100); if (s.startsWith('#')) { W.push('EXISTS(SELECT 1 FROM post_tags t WHERE t.post_id=p.id AND t.tag=@tagq)'); P.tagq = s.slice(1).toLowerCase(); } else if (s) { W.push("(p.caption LIKE @q ESCAPE '\\' OR u.username LIKE @q ESCAPE '\\' OR u.display_name LIKE @q ESCAPE '\\')"); P.q = likeEsc(s); } }
     if (q.tag) { W.push('EXISTS(SELECT 1 FROM post_tags t WHERE t.post_id=p.id AND t.tag=@tag)'); P.tag = String(q.tag).toLowerCase().replace(/^#/, ''); }
     if (q.station) { W.push('p.station_code = @st COLLATE NOCASE'); P.st = String(q.station); }
+    if (q.train) { W.push('p.train_id = @tr'); P.tr = String(q.train); }
     if (q.category && S.CATEGORIES[q.category]) { W.push('p.category=@cat'); P.cat = q.category; }
     if (q.user) { W.push('u.username = @user COLLATE NOCASE'); P.user = String(q.user); }
     if (feed === 'following') W.push('(p.user_id=@me OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id=@me))');
@@ -62,7 +65,7 @@ module.exports = (db, appdb) => {
     const saved = [];
     try { for (const file of files) saved.push(await processImage(file.buffer)); } catch (e) { removeFiles(saved.map((s) => s.file)); throw e; }
     const id = appdb.transaction(() => {
-      const pid = appdb.prepare('INSERT INTO posts (user_id,caption,category,station_code) VALUES (?,?,?,?)').run(req.user.id, f.caption, f.category, f.station).lastInsertRowid;
+      const pid = appdb.prepare('INSERT INTO posts (user_id,caption,category,station_code,train_id) VALUES (?,?,?,?,?)').run(req.user.id, f.caption, f.category, f.station, f.train).lastInsertRowid;
       saved.forEach((s, i) => appdb.prepare('INSERT INTO post_images (post_id,file,width,height,position) VALUES (?,?,?,?,?)').run(pid, s.file, s.width, s.height, i));
       f.tags.forEach((t) => appdb.prepare('INSERT OR IGNORE INTO post_tags VALUES (?,?)').run(pid, t));
       return Number(pid);
@@ -77,7 +80,7 @@ module.exports = (db, appdb) => {
     const cap = f.caption !== undefined ? f.caption : p.caption;
     if (!cap && !hasImg) throw httpError(400, 'Caption tidak boleh kosong untuk postingan tanpa foto.', 'caption');
     appdb.transaction(() => {
-      appdb.prepare("UPDATE posts SET caption=?, category=?, station_code=?, updated_at=datetime('now') WHERE id=?").run(cap, f.category ?? p.category, f.station !== undefined ? f.station : p.station_code, p.id);
+      appdb.prepare("UPDATE posts SET caption=?, category=?, station_code=?, train_id=?, updated_at=datetime('now') WHERE id=?").run(cap, f.category ?? p.category, f.station !== undefined ? f.station : p.station_code, f.train !== undefined ? f.train : p.train_id, p.id);
       if (f.tags) { appdb.prepare('DELETE FROM post_tags WHERE post_id=?').run(p.id); f.tags.forEach((t) => appdb.prepare('INSERT OR IGNORE INTO post_tags VALUES (?,?)').run(p.id, t)); }
     })();
     res.json(one(p.id, req));
@@ -110,11 +113,16 @@ module.exports = (db, appdb) => {
   // ---- comments
   const shape = (c, req, post) => ({ id: c.id, parent_id: c.parent_id, post_id: c.post_id, body: c.status === 'active' ? c.body : null, removed: c.status !== 'active',
     removed_by: c.status !== 'active' ? c.removed_by : null, created_at: c.created_at, edited: !!c.updated_at,
+    likes: c.likes || 0, liked: !!c.liked,
     author: { username: c.username, display_name: c.display_name, avatar: require('../uploads').url(c.avatar) },
     mine: !!req.user && req.user.id === c.user_id, can_delete: c.status === 'active' && !!req.user && (req.user.id === c.user_id || req.user.id === post.user_id) });
+  const C_SELECT = `SELECT c.*, u.username, u.display_name, u.avatar,
+    (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id=c.id) likes,
+    EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=@me) liked
+    FROM comments c JOIN users u ON u.id=c.user_id`;
   r.get('/:id/comments', (req, res) => {
     const post = getPost(req.params.id);
-    const rows = appdb.prepare(`SELECT c.*, u.username, u.display_name, u.avatar FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND u.status='active' ORDER BY c.id`).all(post.id);
+    const rows = appdb.prepare(C_SELECT + ' WHERE c.post_id=@post AND u.status=\'active\' ORDER BY c.id').all({ post: post.id, me: S.me(req) });
     const replies = new Map(); rows.filter((c) => c.parent_id && c.status === 'active').forEach((c) => { if (!replies.has(c.parent_id)) replies.set(c.parent_id, []); replies.get(c.parent_id).push(shape(c, req, post)); });
     const items = rows.filter((c) => !c.parent_id && (c.status === 'active' || replies.has(c.id))).map((c) => ({ ...shape(c, req, post), replies: replies.get(c.id) || [] }));
     res.json({ total: rows.filter((c) => c.status === 'active').length, items });
@@ -131,7 +139,7 @@ module.exports = (db, appdb) => {
     const id = Number(appdb.prepare('INSERT INTO comments (post_id,user_id,parent_id,body) VALUES (?,?,?,?)').run(post.id, req.user.id, root, text).lastInsertRowid);
     if (parent) S.notify(appdb, { user_id: parent.user_id, type: 'reply', actor_id: req.user.id, post_id: post.id, comment_id: id });
     if (!parent || parent.user_id !== post.user_id) S.notify(appdb, { user_id: post.user_id, type: 'comment', actor_id: req.user.id, post_id: post.id, comment_id: id });
-    const c = appdb.prepare('SELECT c.*, u.username, u.display_name, u.avatar FROM comments c JOIN users u ON u.id=c.user_id WHERE c.id=?').get(id);
+    const c = appdb.prepare(C_SELECT + ' WHERE c.id=@id').get({ id, me: S.me(req) });
     res.status(201).json({ ...shape(c, req, post), replies: [] });
   });
   return r;

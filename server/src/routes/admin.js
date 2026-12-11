@@ -40,6 +40,28 @@ module.exports = (db, appdb) => {
       S.notify(appdb, { user_id: c.user_id, type: 'moderation', message: 'Komentar Anda dihapus moderator karena melanggar ketentuan komunitas.' + (why ? ' Alasan: ' + why : '') });
       A(req, 'comment_removed', 'comment:' + id, { reason: why, author_id: c.user_id }); return c;
     },
+    removeMessage(req, id, why) {
+      const m = appdb.prepare('SELECT * FROM messages WHERE id=?').get(id); if (!m) throw httpError(404, 'Pesan tidak ditemukan.');
+      if (m.status === 'removed') return m;
+      appdb.prepare("UPDATE messages SET status='removed', removed_by=?, removed_reason=? WHERE id=?").run(req.user.id, why || null, id);
+      // The sender is told; the recipient simply stops seeing it in the thread.
+      S.notify(appdb, { user_id: m.sender_id, type: 'moderation', message: 'Pesan langsung Anda dihapus moderator karena melanggar ketentuan komunitas.' + (why ? ' Alasan: ' + why : '') });
+      A(req, 'message_removed', 'message:' + id, { reason: why, sender_id: m.sender_id }); return m;
+    },
+    restoreMessage(req, id) {
+      const m = appdb.prepare('SELECT * FROM messages WHERE id=?').get(id); if (!m) throw httpError(404, 'Pesan tidak ditemukan.');
+      appdb.prepare("UPDATE messages SET status='active', removed_by=NULL, removed_reason=NULL WHERE id=?").run(id);
+      S.notify(appdb, { user_id: m.sender_id, type: 'moderation', message: 'Pesan langsung Anda dipulihkan oleh moderator.' });
+      A(req, 'message_restored', 'message:' + id);
+    },
+    removeMessage(req, id, why) {
+      const m = appdb.prepare('SELECT * FROM messages WHERE id=?').get(id); if (!m) throw httpError(404, 'Pesan tidak ditemukan.');
+      if (m.status === 'removed') return m;
+      appdb.prepare("UPDATE messages SET status='removed', removed_by=?, removed_reason=? WHERE id=?").run(req.user.id, why || null, id);
+      // The sender is told; the recipient simply stops seeing it in the thread.
+      S.notify(appdb, { user_id: m.sender_id, type: 'moderation', message: 'Pesan langsung Anda dihapus moderator karena melanggar ketentuan komunitas.' + (why ? ' Alasan: ' + why : '') });
+      A(req, 'message_removed', 'message:' + id, { reason: why, sender_id: m.sender_id }); return m;
+    },
     restoreComment(req, id) {
       const c = appdb.prepare('SELECT * FROM comments WHERE id=?').get(id); if (!c) throw httpError(404, 'Komentar tidak ditemukan.');
       appdb.prepare("UPDATE comments SET status='active', removed_by=NULL, removed_reason=NULL WHERE id=?").run(id);
@@ -160,13 +182,20 @@ module.exports = (db, appdb) => {
   }
   const targetInfo = (t) => {
     if (t.target_type === 'post') { const p = appdb.prepare('SELECT p.id,p.caption,p.status,u.id uid,u.username,u.status ustatus FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=?').get(t.target_id); return p ? { exists: true, status: p.status, text: p.caption.slice(0, 200), author: p.username, author_id: p.uid, author_status: p.ustatus, post_id: p.id } : { exists: false }; }
+    if (t.target_type === 'message') {
+      const m = appdb.prepare('SELECT m.id,m.body,m.status,m.sender_id,m.recipient_id,u.username,u.status ustatus FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.id=?').get(t.target_id);
+      if (!m) return { exists: false };
+      const peer = appdb.prepare('SELECT username FROM users WHERE id=?').get(m.recipient_id);
+      return { exists: true, status: m.status, text: m.body.slice(0, 200), author: m.username, author_id: m.sender_id, author_status: m.ustatus,
+        recipient: peer ? peer.username : null, message_id: m.id, kind: 'message' };
+    }
     const c = appdb.prepare('SELECT c.id,c.body,c.status,c.post_id,u.id uid,u.username,u.status ustatus FROM comments c JOIN users u ON u.id=c.user_id WHERE c.id=?').get(t.target_id);
     return c ? { exists: true, status: c.status, text: c.body.slice(0, 200), author: c.username, author_id: c.uid, author_status: c.ustatus, post_id: c.post_id } : { exists: false };
   };
   r.get('/reports', (req, res) => {
     const p = page(req), W = [], P = {};
     if (STATUSES.includes(req.query.status)) { W.push('r.status=@st'); P.st = req.query.status; }
-    if (['post', 'comment'].includes(req.query.type)) { W.push('r.target_type=@tt'); P.tt = req.query.type; }
+    if (['post', 'comment', 'message'].includes(req.query.type)) { W.push('r.target_type=@tt'); P.tt = req.query.type; }
     const where = W.length ? ' WHERE ' + W.join(' AND ') : '';
     const total = appdb.prepare('SELECT COUNT(*) c FROM reports r' + where).get(P).c;
     const items = appdb.prepare(`SELECT r.*, u.username reporter, h.username handler FROM reports r JOIN users u ON u.id=r.reporter_id LEFT JOIN users h ON h.id=r.handled_by${where}
@@ -186,7 +215,7 @@ module.exports = (db, appdb) => {
     appdb.transaction(() => {
       if (action !== 'none') {
         if (!t.exists) throw httpError(400, 'Konten sudah tidak ada.');
-        if (action === 'remove_content') (rep.target_type === 'post' ? mod.removePost : mod.removeComment).call(mod, req, rep.target_id, note || S.REPORT_CATEGORIES[rep.category]);
+        if (action === 'remove_content') (rep.target_type === 'post' ? mod.removePost : rep.target_type === 'message' ? mod.removeMessage : mod.removeComment).call(mod, req, rep.target_id, note || S.REPORT_CATEGORIES[rep.category]);
         if (action === 'warn_author') mod.warn(req, t.author_id, note || 'Konten Anda dilaporkan melanggar ketentuan komunitas. Mohon patuhi aturan komunitas.');
         if (action === 'disable_author') mod.disable(req, t.author_id, note || 'Pelanggaran ketentuan komunitas');
       }

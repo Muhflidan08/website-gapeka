@@ -2,8 +2,12 @@ import { api } from '../api.js';
 import { favButton } from '../session.js';
 import { h, clear, put, setTitle, skeleton, errorBox, crumbs, trainHref, time, debounce } from '../ui.js';
 import { downloadCsv, printPage, slug, stamp } from '../export.js';
+import { shareButton } from '../share.js';
+import { fieldReportCard } from '../fieldreport.js';
 import { upcoming, nextDepartures, waitLabel, WINDOW_MIN } from '../departures.js';
 import { paginate, PER_PAGE } from '../paginate.js';
+import { get as getPref, set as setPref, has as hasPref } from '../prefs.js';
+import { addRecent } from '../recent.js';
 
 // The paginated schedule list only applies to phones; tablet/desktop keep one continuous list.
 const MOBILE = () => matchMedia('(max-width:767px)').matches;
@@ -16,8 +20,10 @@ export default async function station(main, code, alive) {
   let withDinas = false, filter = '', data;
   // Mobile-only pagination state. `perPage` is remembered across visits in this session.
   let page = 1;
-  let perPage = DEFAULT_PER_PAGE;
-  try { const saved = Number(sessionStorage.getItem('station:perPage')); if (PER_PAGE.includes(saved)) perPage = saved; } catch { /* ignore */ }
+  // The station list keeps its own 10-row default on phones until the user makes an explicit
+  // choice in Pengaturan (or here); that choice is shared through prefs.
+  let perPage = hasPref('perPage') ? Number(getPref('perPage')) : DEFAULT_PER_PAGE;
+  if (!PER_PAGE.includes(perPage)) perPage = DEFAULT_PER_PAGE;
   const body = h('div', {});
   const pagerSlot = h('div', { class: 'no-print' });
   async function load() {
@@ -113,7 +119,7 @@ export default async function station(main, code, alive) {
       PER_PAGE.map((n) => h('option', { value: n, selected: n === pd.per_page }, n + ' / halaman')));
     sel.onchange = () => {
       perPage = Number(sel.value) || DEFAULT_PER_PAGE;
-      try { sessionStorage.setItem('station:perPage', String(perPage)); } catch { /* ignore */ }
+      setPref('perPage', perPage);
       page = 1; draw(); scrollToList();
     };
     // The page controls are only useful when there is more than one page, but the page-size
@@ -165,12 +171,13 @@ export default async function station(main, code, alive) {
   };
   const render = () => {
     const s = data.station;
+    addRecent({ type: 'station', code: s.code, name: s.name || s.code, area: s.area_name || '' });
     put(clear(box), crumbs({ label: 'Beranda', href: '#/' }, { label: 'Stasiun', href: '#/stasiun' }, { label: s.name || s.code }),
       h('div', { class: 'page-h row between station-h' },
         h('div', { style: 'min-width:0' },
           h('h1', { style: 'margin:0' }, 'Stasiun ' + (s.name || s.code), ' ', h('span', { class: 'badge cat', style: 'font-size:.85rem;vertical-align:middle' }, s.code)),
           h('p', {}, [s.area_name || 'Belum tercantum di sumber', s.kab_kota, s.provinsi].filter(Boolean).join(' · '))),
-        h('div', { class: 'row no-print' }, exportBtn(), h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'), favButton('station', s.code, { inline: true, name: s.name }), h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/stasiun') }, '← Kembali'))),
+        h('div', { class: 'row no-print' }, exportBtn(), h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'), shareButton({ title: 'Stasiun ' + (s.name || s.code) + ' — GAPEKA 2026', text: 'Jadwal kereta di Stasiun ' + (s.name || s.code) }), favButton('station', s.code, { inline: true, name: s.name }), h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/stasiun') }, '← Kembali'))),
       h('div', { class: 'grid g4', style: 'margin-top:.4rem' },
         h('div', { class: 'card stat-card' }, h('div', { class: 'small muted' }, 'Total perjalanan KA'), h('div', { class: 'stat' }, String(data.total_trains))),
         h('div', { class: 'card stat-card' }, h('div', { class: 'small muted' }, 'DAOP / DIVRE'), h('div', { style: 'font-weight:600;margin-top:.5rem' }, s.area_name || 'Belum tercantum')),
@@ -183,6 +190,10 @@ export default async function station(main, code, alive) {
         h('input', { type: 'search', style: 'max-width:340px', placeholder: 'Filter nama atau nomor KA…', 'aria-label': 'Filter KA', oninput: debounce((e) => { filter = e.target.value.trim().toLowerCase(); page = 1; draw(); }, 200) }),
         h('label', { class: 'small row', style: 'gap:.4rem' }, h('input', { type: 'checkbox', onchange: async (e) => { withDinas = e.target.checked; await load(); } }), ' Sertakan KA dinas (hanya stasiun awal/akhir)')),
       body);
+    // Field reports below the schedule: the timetable stays the main content; the card invites
+    // readers at the station to say how crowded it is right now.
+    fieldReportCard({ type: 'station', id: s.code, label: 'Stasiun ' + (s.name || s.code) })
+      .then((c) => { if (alive() && box.isConnected) c && box.append(c); });
   };
   await load(); if (!alive()) return; if (!data) { clear(box).append(body); return; } render(); draw();
 }

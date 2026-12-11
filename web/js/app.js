@@ -2,6 +2,7 @@ import { api, clearApiCache } from './api.js';
 import { getVersion, setVersion, getVersionMeta, loadVersions } from './version.js';
 import { h, clear, debounce, setTitle, trainHref, stationHref, history_, toast, dismissable } from './ui.js';
 import { searchHref } from './search.js';
+import { shortcutsHelp, isTypingTarget } from './shortcuts.js';
 import { icon, hydrateIcons, setIcon } from './icons.js';
 import home from './views/home.js';
 import schedule from './views/schedule.js';
@@ -14,21 +15,29 @@ import community from './views/community.js';
 import post from './views/post.js';
 import profile from './views/profile.js';
 import notifications from './views/notifications.js';
+import messages from './views/messages.js';
 import tentang from './views/tentang.js';
 import panduan from './views/panduan.js';
+import kontak from './views/kontak.js';
+import pengaturan from './views/pengaturan.js';
 import rencana from './views/rencana.js';
+import compare from './views/compare.js';
 import admin from './views/admin.js';
 import { loginView, registerView, forgotView, resetView, verifyView } from './views/auth.js';
 import { refresh, refreshUnread, logout, state, isAdmin } from './session.js';
 import { registerServiceWorker } from './pwa.js';
+import { mountOfflineIndicator } from './offline.js';
+import { mountCompareBar } from './compare.js';
+import { get as getPref, set as setPref, apply as applyPrefs } from './prefs.js';
 
 const main = document.getElementById('main');
 const routes = [
   [/^\/?$/, 'home', home], [/^\/jadwal$/, 'jadwal', schedule], [/^\/kereta\/(.+)$/, 'jadwal', train],
   [/^\/rencana$/, 'rencana', rencana],
+  [/^\/bandingkan$/, 'jadwal', compare],
   [/^\/stasiun$/, 'stasiun', stations], [/^\/favorit$/, 'favorit', favorites], [/^\/akun$/, 'akun', akun],
-  [/^\/komunitas$/, 'komunitas', community], [/^\/post\/(\d+)$/, 'komunitas', post], [/^\/u\/(.+)$/, 'komunitas', profile], [/^\/@(.+)$/, 'komunitas', profile], [/^\/notifikasi$/, 'notifikasi', notifications], [/^\/admin$/, 'admin', admin],
-  [/^\/tentang$/, 'tentang', tentang], [/^\/panduan$/, 'panduan', panduan],
+  [/^\/komunitas$/, 'komunitas', community], [/^\/post\/(\d+)$/, 'komunitas', post], [/^\/u\/(.+)$/, 'komunitas', profile], [/^\/@(.+)$/, 'komunitas', profile], [/^\/notifikasi$/, 'notifikasi', notifications], [/^\/pesan$/, 'pesan', messages], [/^\/pesan\/(.+)$/, 'pesan', messages], [/^\/admin$/, 'admin', admin],
+  [/^\/tentang$/, 'tentang', tentang], [/^\/panduan$/, 'panduan', panduan], [/^\/kontak$/, 'kontak', kontak], [/^\/pengaturan$/, 'pengaturan', pengaturan],
   [/^\/masuk$/, 'masuk', loginView], [/^\/daftar$/, 'masuk', registerView], [/^\/lupa$/, 'masuk', forgotView], [/^\/reset$/, 'masuk', resetView], [/^\/verifikasi$/, 'masuk', verifyView], [/^\/stasiun\/(.+)$/, 'stasiun', station],
 ];
 let token = 0;
@@ -65,21 +74,29 @@ hydrateIcons();
 
 // Offline support: cache the shell + timetable pages already visited.
 registerServiceWorker();
+// Fixed bar shown only while offline, with the number of explicitly saved routes.
+mountOfflineIndicator();
+
+// Floating "compare" bar: appears while trains are picked, hidden on the comparison page itself.
+mountCompareBar();
 
 // user menu (login link or dropdown)
 const slot = document.getElementById('user-slot');
 function drawUser() {
   clear(slot);
   if (!state.user) {
-    // Keep the primary "Masuk" CTA, and add a compact Menu dropdown so Tentang/Panduan
-    // stay reachable after they were removed from the horizontal navbar.
+    // Keep the primary "Masuk" CTA, and add a compact Menu dropdown so Beranda/Tentang/Panduan/Kontak
+    // stay reachable after they were removed from the horizontal navbar (the brand also links home).
     slot.append(h('a', { class: 'login-link', href: '#/masuk?next=' + encodeURIComponent((location.hash.slice(1) || '/').split('?')[0]) },
       icon('user', { size: 16 }), h('span', {}, 'Masuk')));
     const gs = h('summary', { 'aria-label': 'Menu situs', title: 'Menu' }, icon('menu', { size: 18 }), h('span', { class: 'user-name' }, 'Menu'));
     const gd = h('details', { class: 'guest-menu' }, gs,
       h('div', { class: 'user-menu' },
+        h('a', { href: '#/' }, 'Beranda'),
         h('a', { href: '#/tentang' }, 'Tentang'),
-        h('a', { href: '#/panduan' }, 'Panduan')));
+        h('a', { href: '#/panduan' }, 'Panduan'),
+        h('a', { href: '#/pengaturan' }, 'Pengaturan situs'),
+        h('a', { href: '#/kontak' }, 'Kontak')));
     gd.addEventListener('click', (e) => { if (e.target.closest('a')) gd.open = false; });
     slot.append(gd);
     return;
@@ -87,11 +104,15 @@ function drawUser() {
   const summary = h('summary', { 'aria-label': 'Menu pengguna' }, icon('user', { size: 16 }), h('span', { class: 'user-name' }, state.user.display_name));
   const d = h('details', {}, summary,
     h('div', { class: 'user-menu' },
+      h('a', { href: '#/' }, 'Beranda'),
       h('a', { href: '#/u/' + encodeURIComponent(state.user.username) }, 'Profil saya'),
       h('a', { href: '#/akun' }, 'Pengaturan akun'),
+      h('a', { href: '#/pesan' }, 'Pesan', state.dm ? h('span', { class: 'menu-badge' }, String(state.dm)) : null),
       h('a', { href: '#/favorit' }, 'Favorit'),
       h('a', { href: '#/panduan' }, 'Panduan'),
+      h('a', { href: '#/pengaturan' }, 'Pengaturan situs'),
       h('a', { href: '#/tentang' }, 'Tentang'),
+      h('a', { href: '#/kontak' }, 'Kontak'),
       isAdmin() ? h('a', { href: '#/admin' }, 'Dashboard admin') : null,
       h('div', { class: 'user-menu-sep' }),
       h('button', { type: 'button', onclick: async () => { await logout(); location.hash = '#/'; } }, 'Keluar')));
@@ -106,21 +127,22 @@ document.addEventListener('unauthorized', async () => {
   const next = (location.hash.slice(1) || '/').split('?')[0];
   await refresh(); state.expired = false; toast(SESSION_MSG); location.hash = '#/masuk?next=' + encodeURIComponent(next); reauth = false;
 });
-// Email-verification reminder (soft): shown until verified or dismissed; hidden on the Akun and
-// verification pages so it cannot cover the action it points at.
-const noticeSlot = document.getElementById('notice-slot');
+// Email-verification reminder (soft): shown as a floating toast until verified or dismissed;
+// hidden on the Akun and verification pages so it cannot cover the action it points at. Re-rendering
+// on route change reuses the same card instead of stacking/animating a new one each time.
 function drawNotice() {
-  clear(noticeSlot);
-  if (!state.user || state.user.email_verified) return;
+  const shown = document.querySelector('.toast.notice');
   const path = (location.hash.slice(1) || '/').split('?')[0];
-  if (path === '/akun' || path === '/verifikasi' || path === '/masuk') return;
-  const n = dismissable('verify-email', 'Email Anda belum diverifikasi. Cek kotak masuk, atau', '#/akun');
-  if (n) noticeSlot.append(n);
+  const wanted = !!state.user && !state.user.email_verified && path !== '/akun' && path !== '/verifikasi' && path !== '/masuk';
+  if (!wanted) { if (shown) shown.remove(); return; }
+  if (shown) return;
+  dismissable('verify-email', 'Email Anda belum diverifikasi. Cek kotak masuk, atau', '#/akun');
 }
 document.addEventListener('session', drawNotice);
 addEventListener('hashchange', drawNotice);
 drawNotice();
 const bell = document.getElementById('bell'), bellN = document.getElementById('bell-n');
+const dmLink = document.getElementById('dm-link'), dmN = document.getElementById('dm-n');
 // Phone breakpoint, shared by the bell/menu placement logic below.
 const mq = matchMedia('(max-width:767px)');
 function drawBell() {
@@ -129,18 +151,51 @@ function drawBell() {
   bell.hidden = !state.user; bellN.hidden = !state.unread; bellN.textContent = state.unread > 99 ? '99+' : String(state.unread);
   bell.setAttribute('aria-label', 'Notifikasi' + (state.unread ? ' (' + state.unread + ' belum dibaca)' : ''));
   if (mobile) { bell.removeAttribute('title'); } else { bell.setAttribute('title', 'Notifikasi'); }
+  if (dmLink) {
+    dmLink.hidden = !state.user;
+    dmN.hidden = !state.dm; dmN.textContent = state.dm > 99 ? '99+' : String(state.dm);
+    dmLink.setAttribute('aria-label', 'Pesan langsung' + (state.dm ? ' (' + state.dm + ' belum dibaca)' : ''));
+    if (mobile) { dmLink.removeAttribute('title'); } else { dmLink.setAttribute('title', 'Pesan langsung'); }
+  }
 }
 document.addEventListener('session', () => { drawUser(); drawBell(); syncNavPlacement(); });
-setInterval(() => { if (state.user && !document.hidden) refreshUnread(); }, 60000);
+// Poll for fresh notifications (notably departure reminders). A plain unread count is too little:
+// reminders should surface as a toast while the reader stays on the current page. `lastNotifId`
+// makes the first poll a silent sync so existing history never appears as "new".
+let lastNotifId = null;
+const TOAST_TYPES = new Set(['departure', 'report_new', 'report_update', 'moderation', 'warning', 'announcement', 'message']);
+const notifHref = (n) => n.link || (n.type === 'report_new' ? '#/admin?tab=laporan' : (n.post_id && n.type !== 'moderation' ? '#/post/' + n.post_id : null));
+async function pollNotifications() {
+  if (!state.user || document.hidden) return;
+  try {
+    const r = await api('/notifications/since', lastNotifId == null ? {} : { after: lastNotifId });
+    if (lastNotifId == null) { lastNotifId = Number(r.maxId) || 0; return; }   // silent first sync
+    if (!Array.isArray(r.items) || !r.items.length) return;
+    const maxId = r.items.reduce((m, n) => Math.max(m, n.id), Number(r.maxId) || 0);
+    lastNotifId = Math.max(lastNotifId, maxId);
+    r.items.filter((n) => TOAST_TYPES.has(n.type)).slice(0, 3).reverse().forEach((n) => {
+      const href = notifHref(n);
+      toast(n.message || 'Notifikasi baru', href ? { href, actionLabel: 'Buka' } : {});
+    });
+    refreshUnread();
+  } catch { /* polling is best-effort */ }
+}
+document.addEventListener('session', () => {
+  if (!state.user) { lastNotifId = null; return; }
+  // refreshUnread() emits `session`, so calling pollNotifications() here would recurse forever.
+  // The interval below drives polling; this listener only kicks the first silent sync.
+  if (lastNotifId == null) pollNotifications();
+});
+setInterval(() => { if (state.user && !document.hidden) { refreshUnread(); pollNotifications(); } }, 60000);
 addEventListener('hashchange', () => { if (!state.user) drawUser(); const d = slot.querySelector('details'); if (d) d.open = false; closeSearchbar(); });
 document.addEventListener('click', (e) => {
   const d = slot.querySelector('details'); if (d && !d.contains(e.target)) d.open = false;
-  // Post "⋯" menus: only one open at a time, and a click elsewhere closes it.
-  document.querySelectorAll('details.more[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
+  // Post "⋯" menus and DM chat/message menus: only one open at a time, and a click elsewhere closes it.
+  document.querySelectorAll('details.more[open],details.dm-more[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
 });
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  document.querySelectorAll('details.more[open]').forEach((m) => m.open = false);
+  document.querySelectorAll('details.more[open],details.dm-more[open]').forEach((m) => m.open = false);
 });
 
 // theme + menu
@@ -150,13 +205,27 @@ const themeIcon = () => {
   setIcon(themeBtn, dark ? 'sun' : 'moon', { size: 19 });
   themeBtn.setAttribute('aria-label', dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap');
 };
+// Re-apply the stored preferences after the module bundle boots (theme-init already applied them
+// before paint; this refreshes the live theme-color meta and keeps the navbar icon honest).
+applyPrefs();
 themeIcon();
+// The navbar button is a quick explicit switch: it always sets light/dark, leaving "Ikuti sistem"
+// (and the full set of options) to the settings page. Clicking it off an auto theme pins the
+// opposite palette so the result matches what the user just saw.
 themeBtn.addEventListener('click', () => {
   const nxt = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = nxt;
-  try { localStorage.setItem('theme', nxt); } catch { /* ignore */ }
+  setPref('theme', nxt);
+  applyPrefs();
   themeIcon();
 });
+// Follow OS changes while the theme is set to "system"; re-apply the stored preferences whenever
+// the settings page changes them so the navbar reacts without a reload.
+try {
+  const mqTheme = matchMedia('(prefers-color-scheme: dark)');
+  const onScheme = () => { if (getPref('theme') === 'system') { applyPrefs(); themeIcon(); } };
+  mqTheme.addEventListener ? mqTheme.addEventListener('change', onScheme) : mqTheme.addListener(onScheme);
+} catch { /* ignore */ }
+document.addEventListener('prefschange', () => { applyPrefs(); themeIcon(); });
 const burgerEl = document.getElementById('burger');
 const setMenuIcon = (open) => { setIcon(burgerEl, open ? 'close' : 'menu', { size: 20 }); burgerEl.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu'); };
 setMenuIcon(false);
@@ -191,7 +260,7 @@ const slotEl = document.getElementById('user-slot');
 const themeEl = document.getElementById('theme');
 // Desktop order inside .nav-tools: search, version, bell, profile. `.nav-theme` is not part of it
 // (it is a direct child of .nav-in and never moves), so it is tracked only to restore order.
-const toolOrder = [qsBox, verWrap, bell, slotEl].filter(Boolean);
+const toolOrder = [qsBox, verWrap, bell, dmLink, slotEl].filter(Boolean);
 function syncNavPlacement() {
   const mobile = mq.matches;
   const navIn = document.querySelector('.nav-in');
@@ -203,8 +272,8 @@ function syncNavPlacement() {
     return;
   }
   searchBtn.hidden = false;
-  // Tools (version, bell, profile) belong in the drawer; the search field in the overlay.
-  [verWrap, bell, slotEl].forEach((el) => { if (el && el.parentNode !== navTools) navTools.append(el); });
+  // Tools (version, bell, messages, profile) belong in the drawer; the search field in the overlay.
+  [verWrap, bell, dmLink, slotEl].forEach((el) => { if (el && el.parentNode !== navTools) navTools.append(el); });
   if (!navMenu.contains(navTools)) navMenu.append(navTools);
   if (qsBox && qsBox.parentNode !== searchbar) searchbar.append(qsBox);
   if (searchbar.parentNode !== document.querySelector('.nav')) document.querySelector('.nav').append(searchbar);
@@ -316,3 +385,36 @@ qs.addEventListener('keydown', (e) => {
   else if (e.key === 'Enter') { e.preventDefault(); const q = qs.value.trim(); if (!q) return; if (idx >= 0 && items[idx]) { history_.add(q); location.hash = items[idx].getAttribute('href'); close(); qs.blur(); } else goSearch(q); }
 });
 document.addEventListener('click', (e) => { if (!e.target.closest('.qs')) close(); else if (e.target.closest('.qs-list a')) close(); });
+
+// The footer "Pintasan keyboard" link opens the same help dialog as the "?" key.
+const shortcutsLink = document.getElementById('shortcuts-help');
+if (shortcutsLink) shortcutsLink.addEventListener('click', () => shortcutsHelp());
+
+// ---- keyboard shortcuts ------------------------------------------------------------------
+// Global keys: "/" or Ctrl/⌘+K jump to the search field, "?" opens the shortcut list, and a
+// two-key "g <letter>" sequence navigates (g h = Beranda, g j = Jadwal, …). Everything is ignored
+// while the user is typing in a field, so shortcuts never steal a keystroke from a form.
+const GO = { h: '#/', j: '#/jadwal', r: '#/rencana', s: '#/stasiun', f: '#/favorit', k: '#/komunitas' };
+let goPending = 0;
+function focusSearch() {
+  if (mq.matches && searchbar.hidden) openSearchbar();
+  else if (mq.matches) { const i = searchbar.querySelector('input[type=search]'); if (i) i.focus(); }
+  try { (mq.matches ? searchbar.querySelector('input[type=search]') : qs).focus(); } catch { /* ignore */ }
+}
+addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.ctrlKey && e.altKey || e.metaKey && e.altKey) return;
+  if (e.key === 'Escape') { goPending = 0; return; }
+  if (isTypingTarget(e.target)) return;
+  // Ctrl/⌘ + K works even with the modifier bit set.
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+    e.preventDefault(); focusSearch(); return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === '/' || e.key === '?') { e.preventDefault(); if (e.key === '/') focusSearch(); else shortcutsHelp(); return; }
+  if (goPending && GO[e.key]) {
+    e.preventDefault(); goPending = 0;
+    location.hash = GO[e.key];
+    return;
+  }
+  if (e.key === 'g' || e.key === 'G') { goPending = Date.now(); setTimeout(() => { if (Date.now() - goPending >= 1200) goPending = 0; }, 1250); }
+});
