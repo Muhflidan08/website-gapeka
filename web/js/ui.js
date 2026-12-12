@@ -1,5 +1,6 @@
 // Small DOM helpers. Text is always inserted via textContent (no innerHTML with data) to avoid XSS.
 import { icon } from './icons.js';
+import { dayWord } from './a11y.js';
 
 export function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -18,7 +19,14 @@ export function h(tag, attrs, ...kids) {
 export const put = (parent, ...kids) => { for (const k of kids.flat(Infinity)) if (k != null && k !== false) parent.append(k.nodeType ? k : document.createTextNode(String(k))); return parent; };
 export const clear = (n) => { while (n.firstChild) n.removeChild(n.firstChild); return n; };
 export const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-export function time(t, day) { if (!t) return '–'; return h('span', {}, t, day > 0 ? h('span', { class: 'plus', title: 'hari berikutnya' }, '+' + day) : null); }
+export function time(t, day) {
+  if (!t) return '–';
+  const d = Number(day) || 0;
+  // The visible "+1" is shorthand for "next day". It is hidden from assistive tech and followed by a
+  // visually hidden phrase, so the spoken form is "08:15 hari berikutnya" instead of "plus one".
+  return h('span', {}, t, d > 0 ? h('span', { class: 'plus', title: 'hari berikutnya', 'aria-hidden': 'true' }, '+' + d) : null,
+    d > 0 ? h('span', { class: 'sr-only' }, dayWord(d)) : null);
+}
 export function timeText(t, day) { return t ? t + (day > 0 ? ' (+' + day + ')' : '') : '–'; }
 export function dwell(s) {
   if (!s.arr || !s.dep || s.kind !== 'stop') return null;
@@ -72,11 +80,15 @@ export function crumbs(...parts) {
 export function pager(state, onPage) {
   const { page, pages, total } = state;
   if (pages <= 1) return h('div', { class: 'pager muted small' }, total + ' hasil');
-  const b = (label, p, dis, cur) => h('button', { class: 'btn ghost sm', disabled: dis, 'aria-current': cur ? 'page' : null, onclick: () => onPage(p) }, label);
+  const b = (label, p, dis, cur) => h('button', {
+    class: 'btn ghost sm', disabled: dis, 'aria-current': cur ? 'page' : null,
+    'aria-label': typeof label === 'string' ? label.replace(/^[‹›]\s*/, '').replace(/\s*[‹›]$/, '') + (cur ? ' (halaman aktif)' : '') : null,
+    onclick: () => onPage(p),
+  }, label);
   const nums = new Set([1, pages, page - 1, page, page + 1].filter((x) => x >= 1 && x <= pages));
   const seq = [...nums].sort((a, b) => a - b), out = [];
-  seq.forEach((p, i) => { if (i && p - seq[i - 1] > 1) out.push(h('span', { class: 'muted' }, '…')); out.push(b(String(p), p, false, p === page)); });
-  return h('div', { class: 'pager' }, b('‹ Sebelumnya', page - 1, page <= 1), out, b('Berikutnya ›', page + 1, page >= pages), h('span', { class: 'muted small' }, ' ' + total.toLocaleString('id-ID') + ' hasil'));
+  seq.forEach((p, i) => { if (i && p - seq[i - 1] > 1) out.push(h('span', { class: 'muted', 'aria-hidden': 'true' }, '…')); out.push(b(String(p), p, false, p === page)); });
+  return h('nav', { class: 'pager', 'aria-label': 'Navigasi halaman' }, b('‹ Sebelumnya', page - 1, page <= 1), out, b('Berikutnya ›', page + 1, page >= pages), h('span', { class: 'muted small' }, ' ' + total.toLocaleString('id-ID') + ' hasil'));
 }
 export const CAT = { jarak_jauh: 'Jarak Jauh', commuter: 'Commuter Line', lokal: 'Lokal / Perkotaan', bandara: 'Bandara', barang: 'Barang', dinas: 'Dinas' };
 export const REGION = { JAWA: 'Jawa', SUMBAGUT: 'Sumatera Bagian Utara', SUMBAR: 'Sumatera Bagian Barat', SUMBAGSEL: 'Sumatera Bagian Selatan' };

@@ -86,14 +86,31 @@ export function mountCompareBar() {
       h('div', { class: 'cmp-bar-acts' },
         h('a', { class: 'btn sm', href: '#/bandingkan' }, 'Bandingkan'),
         h('button', { type: 'button', class: 'btn ghost sm', onclick: () => clearPicks() }, 'Kosongkan')));
+    // Chip count changes the bar height; re-publish the dock offset so toasts keep clearing it.
+    dock();
   };
   // The page keeps its own "Bandingkan" toolbar; the floating bar is only for browsing.
   let active = false;
+  // Keep the floating layers (toasts, offline bar) above the bar instead of underneath it. The bar
+  // height depends on how many chips wrap, so it is measured after every draw and published as the
+  // `--dock` offset the toast/offline/compare layers add to their bottom position.
+  const dock = () => {
+    const shown = !bar.hidden;
+    document.body.classList.toggle('has-cmp-bar', shown);
+    if (shown) {
+      const h = bar.getBoundingClientRect().height;
+      document.body.style.setProperty('--dock', Math.round(h) + 'px');
+    } else {
+      document.body.style.removeProperty('--dock');
+    }
+  };
   const setActive = (isActive) => { active = isActive; draw(); };
   addEventListener('hashchange', () => setActive(/^#\/bandingkan/.test(location.hash)));
   setActive(/^#\/bandingkan/.test(location.hash));
   document.addEventListener('compare', draw);
   document.body.append(bar);
+  new MutationObserver(dock).observe(bar, { attributes: true, attributeFilter: ['hidden'] });
+  dock();
   return bar;
 }
 

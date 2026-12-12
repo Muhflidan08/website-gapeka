@@ -19,9 +19,21 @@ async function inbox(wrap, alive) {
   const list = h('div', { class: 'list dm-threads', 'aria-live': 'polite' });
   const picker = h('div', { class: 'dm-picker' });
   const openPicker = () => { picker.hidden = !picker.hidden; if (!picker.hidden) loadPicker(); };
-  const newBtn = h('button', { class: 'btn sm', type: 'button', onclick: openPicker }, icon('chat', { size: 15 }), h('span', {}, ' Pesan baru'));
-  put(wrap, h('div', { class: 'page-h row between' }, h('div', {}, h('h1', { style: 'margin:0' }, 'Pesan'), h('p', { style: 'margin:.2rem 0 0' }, 'Percakapan langsung dengan teman Anda.')), newBtn), picker, list);
-  picker.hidden = true;
+  const newBtn = h('button', { class: 'btn dm-new', type: 'button', onclick: openPicker }, icon('plus', { size: 16 }), h('span', {}, 'Pesan baru'));
+  // Header: title, one-line description, and the primary action. Spacing is set in CSS so the
+  // button sits on the same baseline as the title on desktop and wraps cleanly on phones.
+  const head = h('div', { class: 'dm-inbox-h' },
+    h('div', { class: 'dm-inbox-txt' }, h('h1', {}, 'Pesan'), h('p', {}, 'Percakapan langsung dengan teman Anda.')),
+    newBtn);
+  // Search filters the already-loaded conversations (name, @username or last message) with no
+  // extra request. The count in the section label reports both the total and the filtered number.
+  const search = h('input', { type: 'search', class: 'dm-search', placeholder: 'Cari percakapan…', 'aria-label': 'Cari percakapan' });
+  const searchBox = h('div', { class: 'dm-search-box' }, icon('search', { size: 16 }), search);
+  const toolbar = h('div', { class: 'dm-toolbar' }, searchBox);
+  const totalLabel = h('span', { class: 'dm-total' });
+  const section = h('div', { class: 'dm-section' }, h('h2', {}, 'Terbaru'), totalLabel);
+  put(wrap, head, picker, toolbar, section, list);
+  picker.hidden = true; toolbar.hidden = true; section.hidden = true;
 
   async function loadPicker() {
     clear(picker); put(picker, skeleton(2));
@@ -33,25 +45,59 @@ async function inbox(wrap, alive) {
     } catch (e) { clear(picker); put(picker, errorBox(e, loadPicker)); }
   }
 
+  // Entries back the client-side filter: the conversation payload plus its rendered card.
+  let entries = [];
+  const noMatch = h('div', { class: 'dm-nomatch', hidden: true }, 'Tidak ada percakapan yang cocok dengan pencarian.');
+
+  function applyFilter() {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    entries.forEach(({ t, row }) => {
+      const hay = t.user.display_name + ' ' + t.user.username + ' ' + t.last.body;
+      const ok = !q || hay.includes(q);
+      row.hidden = !ok;
+      if (ok) shown++;
+    });
+    noMatch.hidden = !(q && entries.length && shown === 0);
+    totalLabel.textContent = q ? shown + ' dari ' + entries.length + ' percakapan' : entries.length + ' percakapan';
+  }
+  search.addEventListener('input', applyFilter);
+
   async function load(silent = false) {
     if (!silent) { clear(list); put(list, skeleton(3)); }
     try {
       const r = await api('/messages/threads'); if (!alive()) return; clear(list);
+      entries = [];
       if (!r.items.length) {
-        put(list, empty('Belum ada percakapan. Mulai dengan tombol “Pesan baru”.'));
+        toolbar.hidden = true; section.hidden = true;
+        put(list, h('div', { class: 'dm-empty' },
+          h('div', { class: 'dm-empty-ic' }, icon('chat', { size: 30 })),
+          h('h2', {}, 'Belum ada percakapan'),
+          h('p', {}, 'Mulai percakapan dengan teman Anda. Pesan baru akan muncul di sini.'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: openPicker }, icon('plus', { size: 16 }), h('span', {}, 'Pesan baru'))));
         return;
       }
+      toolbar.hidden = false; section.hidden = false;
       r.items.forEach((t) => {
-        const row = h(t.user_removed ? 'div' : 'a', { class: 'dm-thread' + (t.unread ? ' unread' : ''), href: t.user_removed ? null : '#/pesan/' + encodeURIComponent(t.user.username) },
-          avatar(t.user, 'md'),
+        const card = h(t.user_removed ? 'div' : 'a', {
+          class: 'dm-thread' + (t.unread ? ' unread' : ''),
+          href: t.user_removed ? null : '#/pesan/' + encodeURIComponent(t.user.username),
+          title: t.user_removed ? 'Pengguna tidak lagi aktif' : t.last.body,
+        },
+          avatar(t.user, 'dm-av'),
           h('div', { class: 'dm-thread-body' },
-            h('div', { class: 'dm-thread-top' }, h('strong', {}, t.user.display_name), h('span', { class: 'small muted' }, ago(t.last.created_at))),
-            h('div', { class: 'small muted dm-preview' }, (t.last.mine ? 'Anda: ' : '') + t.last.body),
+            h('div', { class: 'dm-thread-name' }, t.user.display_name),
+            h('p', { class: 'dm-preview' }, (t.last.mine ? 'Anda: ' : '') + t.last.body),
             t.blocked ? h('span', { class: 'badge fak' }, 'Diblokir') : t.blocked_by_them ? h('span', { class: 'badge fak' }, 'Tidak dapat membalas') : null),
-          t.unread ? h('span', { class: 'dm-badge' }, String(t.unread)) : null);
-        list.append(row);
+          h('div', { class: 'dm-thread-side' },
+            h('span', { class: 'dm-thread-time' }, ago(t.last.created_at)),
+            t.unread ? h('span', { class: 'dm-badge', title: t.unread + ' pesan belum dibaca', 'aria-label': t.unread + ' pesan belum dibaca' }, String(t.unread)) : null));
+        list.append(card);
+        entries.push({ t, row: card });
       });
+      list.append(noMatch);
       if (r.pages > 1) list.append(pager(r, (p) => { page = p; load(); window.scrollTo(0, 0); }));
+      applyFilter();
     } catch (e) { clear(list); put(list, errorBox(e, load)); }
   }
   let page = 1;

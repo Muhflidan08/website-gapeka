@@ -66,7 +66,7 @@ export default async function compare(main, _p, alive) {
       h('div', {}, h('dt', {}, 'Stasiun berhenti'), h('dd', {}, String(t.stop_count))),
       h('div', {}, h('dt', {}, 'Penyelenggara'), h('dd', {}, t.operator || 'Tidak tercantum'))));
 
-  const grid = h('div', { class: 'cmp-cards', style: '--cmp-n:' + trains.length }, trains.map(card));
+  const grid = h('div', { class: 'cmp-cards' }, trains.map(card));
 
   // ---- merged stop table
   // Stations are keyed by code; each train contributes either a stop (arr/dep) or a pass time.

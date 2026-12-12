@@ -53,6 +53,7 @@ function createApp(db = open(false), appdb = openApp()) {
   app.use('/api/trains', require('./routes/trains')(db));
   app.use('/api/stations', require('./routes/stations')(db));
   app.use('/api/journeys', require('./routes/journeys')(db));
+  app.use('/api/crossings', require('./routes/crossings')(db));
 
   // Route table is introspected lazily, once, after every router is mounted.
   const routeTable = () => (app.locals.routes || (app.locals.routes = buildRoutes(app)));

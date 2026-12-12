@@ -58,6 +58,7 @@ const ICONS = {
     { t: 'path', d: 'M10 11v6M14 11v6' },
   ],
   chat: [{ t: 'path', d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }],
+  plus: [{ t: 'path', d: 'M12 5v14M5 12h14' }],
   back: [{ t: 'path', d: 'M19 12H5' }, { t: 'path', d: 'm12 19-7-7 7-7' }],
   send: [{ t: 'path', d: 'M22 2 11 13' }, { t: 'path', d: 'M22 2 15 22l-4-9-9-4z' }],
   block: [

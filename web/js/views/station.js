@@ -4,10 +4,12 @@ import { h, clear, put, setTitle, skeleton, errorBox, crumbs, trainHref, time, d
 import { downloadCsv, printPage, slug, stamp } from '../export.js';
 import { shareButton } from '../share.js';
 import { fieldReportCard } from '../fieldreport.js';
+import { crossingCard } from '../crossings.js';
 import { upcoming, nextDepartures, waitLabel, WINDOW_MIN } from '../departures.js';
 import { paginate, PER_PAGE } from '../paginate.js';
 import { get as getPref, set as setPref, has as hasPref } from '../prefs.js';
 import { addRecent } from '../recent.js';
+import { headerActions } from '../actions.js';
 
 // The paginated schedule list only applies to phones; tablet/desktop keep one continuous list.
 const MOBILE = () => matchMedia('(max-width:767px)').matches;
@@ -177,7 +179,13 @@ export default async function station(main, code, alive) {
         h('div', { style: 'min-width:0' },
           h('h1', { style: 'margin:0' }, 'Stasiun ' + (s.name || s.code), ' ', h('span', { class: 'badge cat', style: 'font-size:.85rem;vertical-align:middle' }, s.code)),
           h('p', {}, [s.area_name || 'Belum tercantum di sumber', s.kab_kota, s.provinsi].filter(Boolean).join(' · '))),
-        h('div', { class: 'row no-print' }, exportBtn(), h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'), shareButton({ title: 'Stasiun ' + (s.name || s.code) + ' — GAPEKA 2026', text: 'Jadwal kereta di Stasiun ' + (s.name || s.code) }), favButton('station', s.code, { inline: true, name: s.name }), h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/stasiun') }, '← Kembali'))),
+        headerActions([
+          shareButton({ title: 'Stasiun ' + (s.name || s.code) + ' — GAPEKA 2026', text: 'Jadwal kereta di Stasiun ' + (s.name || s.code) }),
+          favButton('station', s.code, { inline: true, name: s.name }),
+        ], [
+          exportBtn(), h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'),
+          h('button', { class: 'btn ghost sm', type: 'button', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/stasiun') }, '← Kembali'),
+        ])),
       h('div', { class: 'grid g4', style: 'margin-top:.4rem' },
         h('div', { class: 'card stat-card' }, h('div', { class: 'small muted' }, 'Total perjalanan KA'), h('div', { class: 'stat' }, String(data.total_trains))),
         h('div', { class: 'card stat-card' }, h('div', { class: 'small muted' }, 'DAOP / DIVRE'), h('div', { style: 'font-weight:600;margin-top:.5rem' }, s.area_name || 'Belum tercantum')),
@@ -193,6 +201,9 @@ export default async function station(main, code, alive) {
     // Field reports below the schedule: the timetable stays the main content; the card invites
     // readers at the station to say how crowded it is right now.
     fieldReportCard({ type: 'station', id: s.code, label: 'Stasiun ' + (s.name || s.code) })
+      .then((c) => { if (alive() && box.isConnected) c && box.append(c); });
+    // Journey-book crossings at this station, below the field reports. Informational only.
+    crossingCard({ mode: 'station', code: s.code })
       .then((c) => { if (alive() && box.isConnected) c && box.append(c); });
   };
   await load(); if (!alive()) return; if (!data) { clear(box).append(body); return; } render(); draw();

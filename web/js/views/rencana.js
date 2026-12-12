@@ -5,6 +5,7 @@ import { saveTrip, removeTrip, hasTrip } from '../watchlist.js';
 import { shareButton, shareToDm } from '../share.js';
 import { buildIcs, downloadIcs, copySummary, fmtDur as durText, isValidDate, summaryText } from '../ics.js';
 import { saveRoute, removePack, hasPack } from '../offline.js';
+import { exportPng, journeyCardData } from '../png.js';
 
 // Trip planner: direct trains plus journeys with exactly one change. All the searching happens on
 // the server (GET /api/journeys); this page only renders the answer and keeps the form in the URL so
@@ -124,6 +125,7 @@ export default async function rencana(main, _p, alive) {
           h('span', { class: 'itn-clock' }, time(leg.dep)),
           h('a', { href: stationHref(leg.from.code) }, leg.from.code + ' ' + leg.from.name),
           h('span', { class: 'itn-sep', 'aria-hidden': 'true' }, '→'),
+          h('span', { class: 'sr-only' }, ' menuju '),
           h('a', { href: stationHref(leg.to.code) }, leg.to.code + ' ' + leg.to.name),
           h('span', { class: 'itn-clock' }, time(leg.arr, leg.day_arr)))));
   }
@@ -219,7 +221,12 @@ export default async function rencana(main, _p, alive) {
               class: 'btn ghost sm itn-act', type: 'button', title: 'Unduh perjalanan ini sebagai kalender (.ics)',
               'aria-label': 'Unduh perjalanan ' + it.dep + ' sebagai kalender',
               onclick: () => exportOneIcs(it, r),
-            }, '📅 ', h('span', { class: 'itn-act-txt' }, dayLabel))),
+            }, '📅 ', h('span', { class: 'itn-act-txt' }, dayLabel)),
+            h('button', {
+              class: 'btn ghost sm itn-act', type: 'button', title: 'Unduh perjalanan ini sebagai gambar PNG',
+              'aria-label': 'Unduh perjalanan ' + it.dep + ' sebagai gambar PNG',
+              onclick: () => exportPng(journeyCardData(it, { from: r.from, to: r.to, minTransfer: r.min_transfer, date: st.date || todayISO }), 'rencana-' + slug(r.from.code + '-' + r.to.code) + '-' + it.dep.replace(':', '') + '-' + stamp() + '.png'),
+            }, '🖼 ', h('span', { class: 'itn-act-txt' }, 'PNG'))),
           h('div', { class: 'itn-meta' },
             h('span', { class: 'badge' }, it.transfers === 0 ? 'Langsung' : '1 transit'),
             h('span', {}, fmtDur(it.duration_minutes) + ' total'))),

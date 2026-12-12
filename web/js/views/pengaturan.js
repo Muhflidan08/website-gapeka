@@ -2,6 +2,7 @@ import { h, put, clear, setTitle, toast, history_ } from '../ui.js';
 import { get, set, apply, resetAll, clearHistory, clearDismissed } from '../prefs.js';
 import { recents, clearRecents } from '../recent.js';
 import { packs, removePack, clearPacks, OFFLINE_EVENT } from '../offline.js';
+import { shortcutsHelp } from '../shortcuts.js';
 
 // Pilihan yang tersedia di halaman ini. Urutan dan label sengaja dibuat sama dengan nilai yang
 // disimpan di prefs.js, jadi tidak ada pemetaan tambahan di antara keduanya.
@@ -78,8 +79,20 @@ export default function pengaturan(main) {
     row('Tema', 'Terang, gelap, atau mengikuti sistem.', boxes.theme),
     row('Ukuran teks', 'Membesarkan teks dan jarak antar-baris untuk kenyamanan membaca.', boxes.text),
     row('Kerapatan', 'Padat merapatkan baris daftar agar lebih banyak jadwal terlihat sekaligus.', boxes.density),
-    row('Animasi', 'Matikan transisi dan animasi halus bila terasa mengganggu.', boxes.motion),
+    row('Animasi', 'Matikan transisi dan animasi halus bila terasa mengganggu. Gerak juga otomatis berhenti bila perangkat meminta "kurangi gerak".', boxes.motion),
     themeNote);
+
+  // ---- Aksesibilitas (Sesi 13)
+  // Everything here is a plain statement of what the site already does for keyboard, screen-reader
+  // and low-vision users, plus the two knobs that matter most (text size, reduced motion). It is a
+  // reference, not a new set of switches, so it never promises more than the app delivers.
+  const a11y = h('section', { class: 'acct-card' },
+    h('h2', {}, 'Aksesibilitas'),
+    h('p', { class: 'sub' }, 'Ringkasan dukungan keyboard, pembaca layar, dan kontras warna. Tidak ada pengaturan tambahan yang perlu diaktifkan.'),
+    row('Pintasan keyboard', 'Tekan ? untuk melihat semua pintasan, / atau Ctrl+K untuk langsung ke pencarian.', h('button', { class: 'btn ghost sm', type: 'button', id: 'set-shortcuts' }, 'Lihat pintasan')),
+    row('Pembaca layar', 'Setiap halaman mengumumkan judulnya saat dibuka, jumlah hasil ikut diumumkan saat filter berubah, dan jam lintas hari dibacakan "hari berikutnya".', h('span', { class: 'badge ok' }, 'Aktif')),
+    row('Kontras warna', 'Teks, tombol, dan lencana memenuhi kontras WCAG AA pada tema terang maupun gelap.', h('span', { class: 'badge ok' }, 'AA')),
+    row('Gerak', 'Animasi dan transisi otomatis berhenti bila sistem meminta "kurangi gerak", atau pilih Kurangi animasi di atas.', h('span', { class: 'small muted' }, 'Mengikuti preferensi')));
 
   // ---- Jadwal
   const schedule = h('section', { class: 'acct-card' },
@@ -97,7 +110,7 @@ export default function pengaturan(main) {
   syncRecent();
   const clearSearch = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { clearHistory(); syncHistory(); toast('Riwayat pencarian dihapus.'); } }, 'Hapus riwayat pencarian');
   const clearRecent = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { clearRecents(); syncRecent(); toast('Daftar baru dilihat dihapus.'); } }, 'Hapus daftar baru dilihat');
-  const clearNotices = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { clearDismissed(); toast('Pemberitahuan yang ditutup akan muncul kembali.'); } }, 'Munculkan lagi pemberitahuan');
+  const clearNotices = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { clearDismissed(); toast('Pemberitahuan yang pernah Anda tutup akan muncul lagi.'); } }, 'Munculkan lagi pemberitahuan');
   const reset = h('button', {
     class: 'btn ghost sm danger', type: 'button',
     onclick: () => {
@@ -160,5 +173,8 @@ export default function pengaturan(main) {
     h('div', { class: 'page-h' },
       h('h1', {}, 'Pengaturan situs'),
       h('p', { class: 'small muted' }, 'Preferensi tampilan dan kenyamanan untuk perangkat ini. Tidak perlu akun, dan tidak ada data yang dikirim ke server.')),
-    h('div', { class: 'set-grid' }, appearance, schedule, offline, privacy)));
+    h('div', { class: 'set-grid' }, appearance, a11y, schedule, offline, privacy)));
+  // The shortcut dialog is shared with the footer and the "?" key; open the same one here.
+  const sc = main.querySelector('#set-shortcuts');
+  if (sc) sc.addEventListener('click', () => shortcutsHelp());
 }

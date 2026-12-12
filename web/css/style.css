@@ -15,13 +15,20 @@
   --ink:#0b2545;
   --text:#16324f;
   --muted:#5b6f8c;
-  --muted-2:#7b8ca5;
+  /* Placeholder/footer tone: lighter than --muted but still ≥4.5:1 on every light surface, so
+     placeholder text and small print meet WCAG AA instead of 3.4:1. */
+  --muted-2:#5a6d88;
+  --focus-ring:#0066cc;
   --border:#e4eaf3;
   --border-strong:#d3ddea;
   --primary:#0066cc;
   --primary-hover:#0055ad;
   --primary-fill:#0066cc;
   --primary-fill-hover:#0055ad;
+  /* "Liked" red: used by the heart toggle and the post heart. Dark mode lightens it so it stays
+     readable on a navy surface. */
+  --like:#e5484d;
+  --like-line:#f0b6b8;
   --on-primary:#ffffff;
   --primary-soft:#e8f1fd;
   --primary-soft-2:#d9e8fb;
@@ -41,6 +48,9 @@
   --container:1180px;
   --nav-h:66px;
   --anchor-gap:calc(var(--nav-h) + 16px);
+  /* Extra room reserved at the bottom of the screen by a floating bar (phone compare bar).
+     Only app.js changes it; every fixed layer adds it so they stack instead of overlapping. */
+  --dock:0px;
   --font-body:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   --font-head:'Plus Jakarta Sans','Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
   --accent:var(--primary);
@@ -68,7 +78,8 @@
   --ink:#eaf2ff;
   --text:#dbe6f6;
   --muted:#94a7c4;
-  --muted-2:#7c8fae;
+  --muted-2:#8698b6;
+  --focus-ring:#7fb4f7;
   --border:#22304a;
   --border-strong:#2c3d5c;
   --primary:#4d94f0;
@@ -77,6 +88,8 @@
   --primary-fill:#1f6fd0;
   --primary-fill-hover:#2a7ce0;
   --on-primary:#ffffff;
+  --like:#ff8a80;
+  --like-line:rgba(255,138,128,.4);
   --primary-soft:#152742;
   --primary-soft-2:#1a3050;
   --navy:#0a1a30;
@@ -129,9 +142,29 @@ a{color:var(--primary);text-decoration:none}
 a:hover{text-decoration:underline}
 img{max-width:100%}
 ::selection{background:var(--primary-soft-2);color:var(--ink)}
-:focus-visible{outline:3px solid rgba(0,102,204,.45);outline-offset:2px;border-radius:6px}
+/* Keyboard focus ring. A solid brand blue at full opacity keeps it above WCAG 1.4.11's 3:1
+   non-text contrast in both themes; the translucent version blended into soft backgrounds. */
+:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px;border-radius:6px}
+/* Where the ring would be clipped by a scrolling table or a tight container, draw a second inset
+   ring so the focused control is still visible. Coexists with the outer ring rather than replacing
+   it, so nothing loses contrast against a light or dark background. */
+.tw :focus-visible, .list :focus-visible, .cards :focus-visible, .qs-list :focus-visible{
+  outline:2px solid var(--focus-ring);outline-offset:-2px;box-shadow:inset 0 0 0 2px var(--surface);
+}
+/* Keyboard users get a visible box on plain <main>/<h1> targets; pointer clicks never show it. */
+main:focus-visible, main h1:focus-visible{outline:3px solid var(--focus-ring);outline-offset:10px;border-radius:8px}
 [hidden]{display:none!important}
-.sr-only,.sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,1px,1px);white-space:nowrap;border:0}
+.sr-only,.sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,1px,1px);clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* Windows high-contrast / forced colours: the design uses background tints that the OS replaces,
+   which can erase badges and card edges. Let the system palette govern borders and text, and make
+   sure focus is still drawn. */
+@media(forced-colors:active){
+  *{forced-color-adjust:auto}
+  :focus-visible{outline:3px solid Highlight;outline-offset:2px}
+  .badge,.chip,.btn,.item,.card,.acct-card,.itn-card,.fr-opt,.notif,.saved-card,.recent-card{border:1px solid CanvasText}
+  .sk{background:GrayText!important}
+}
 
 .skip{position:absolute;left:-999px;top:0;background:var(--primary);color:#fff;padding:.6rem 1rem;z-index:200;border-radius:0 0 var(--r-xs) 0}
 .skip:focus{left:8px;top:8px}
@@ -289,7 +322,7 @@ section,[id]{scroll-margin-top:var(--anchor-gap)}
 /* ---------- hero (home) ---------- */
 .hero{position:relative;background:linear-gradient(180deg,#f1f6fd 0%,var(--bg) 100%);padding:3.5rem 0 2.2rem}
 :root[data-theme=dark] .hero{background:linear-gradient(180deg,#0d1a2e 0%,var(--bg) 100%)}
-.hero-in{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:3rem;align-items:center}
+.hero-in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(2rem,4vw,3.2rem);align-items:center}
 .hero-copy{min-width:0}
 .hero-eyebrow{
   display:inline-flex;align-items:center;gap:.5rem;margin:0 0 1.1rem;padding:.35rem .85rem;border-radius:999px;
@@ -324,12 +357,12 @@ section,[id]{scroll-margin-top:var(--anchor-gap)}
 .hero .btn.ghost:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-soft)}
 
 /* hero visual */
-.hero-visual{position:relative;min-width:0}
+.hero-visual{position:relative;min-width:0;width:100%}
 .hero-photo{
-  position:relative;border-radius:22px;overflow:hidden;background:var(--surface-3);
-  box-shadow:0 24px 60px rgba(11,37,69,.18);aspect-ratio:4/3.2;
+  position:relative;width:100%;border-radius:22px;overflow:hidden;background:var(--surface-3);
+  box-shadow:0 24px 60px rgba(11,37,69,.18);aspect-ratio:16/10;
 }
-.hero-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.hero-photo img{width:100%;height:100%;object-fit:cover;object-position:center;display:block}
 .hero-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,37,69,0) 45%,rgba(11,37,69,.45) 100%)}
 .hero-badge{
   position:absolute;left:1rem;bottom:1rem;right:1rem;z-index:2;display:flex;align-items:center;gap:.75rem;
@@ -484,7 +517,7 @@ label.f>span.small{font-weight:400}
 /* Departure-window preset row + the two time inputs beneath it. */
 .seg-wrap{display:flex;flex-wrap:wrap;width:100%}
 .seg-wrap button{flex:1 1 auto;white-space:nowrap}
-.rs-window{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.rs-window{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;align-items:end}
 @media(max-width:360px){.rs-window{grid-template-columns:1fr}}
 
 /* "Dari -> ke" trip planner: origin, swap, destination on one line, then the departure time */
@@ -494,6 +527,18 @@ label.f>span.small{font-weight:400}
 .rs-swap-ic{font-size:.95rem;line-height:1}
 .rs-swap-txt{display:none}
 .rs-hint{margin:.1rem 0 0;line-height:1.5}
+/* In the narrow Jadwal sidebar the three-across row leaves each station input ~100px, so the
+   placeholder is clipped. Stack the two inputs at full width and put the swap button between them,
+   right-aligned with its icon rotated to the vertical "⇅" reading. */
+.filters .rs-grid{grid-template-columns:minmax(0,1fr);gap:.5rem;align-items:stretch}
+.filters .rs-grid>label{width:100%}
+.filters .rs-swap{align-self:center;justify-self:end;height:auto;padding:.35rem .75rem;font-size:.76rem}
+.filters .rs-swap .rs-swap-ic{transform:rotate(90deg)}
+.filters .rs-swap-txt{display:inline}
+/* In the 296px sidebar the two time labels wrap unevenly ("Berangkat dari jam" needs two lines),
+   which leaves their inputs out of line. Stack them there; the wide planner keeps them side by side. */
+@media(min-width:961px){.filters .rs-window{grid-template-columns:minmax(0,1fr)}}
+/* The two departure-time fields share one row with their inputs on the same baseline. */
 @media(max-width:640px){
   .rs-grid{grid-template-columns:minmax(0,1fr) auto;gap:.45rem .5rem}
   .rs-grid>label:first-of-type{grid-column:1/-1}
@@ -549,7 +594,7 @@ textarea{resize:vertical}
   transition:color .15s,border-color .15s,background .15s;
 }
 .heart:hover{border-color:var(--primary);color:var(--primary)}
-.heart[aria-pressed=true]{color:#e5484d;border-color:#f0b6b8;background:var(--bad-soft)}
+.heart[aria-pressed=true]{color:var(--like);border-color:var(--like-line);background:var(--bad-soft)}
 .heart.inline{position:static;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
 
 /* ---------- compare trains ---------- */
@@ -565,15 +610,25 @@ textarea{resize:vertical}
 .cmp-inline{display:flex;align-items:center;gap:.4rem}
 .cmp-inline .cmp-btn{width:26px;height:26px}
 
-/* Floating bar: sits just above the bottom edge on phones, bottom-right on wider screens. */
+/* Floating bar: sits just above the bottom edge on phones, bottom-right on wider screens.
+   All three floating layers (toasts, compare bar, offline bar) share one `--dock` offset that
+   app.js raises while the phone compare bar is up, so a toast never lands on top of it. */
 .cmp-bar{
   position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;align-items:center;gap:.6rem;
   padding:.7rem 1rem calc(.7rem + env(safe-area-inset-bottom));background:var(--surface);
   border-top:1px solid var(--border-strong);box-shadow:0 -8px 24px rgba(11,37,69,.12);
-  flex-wrap:wrap;
+  flex-wrap:wrap;transition:transform .2s ease;
 }
 .cmp-bar[hidden]{display:none}
+/* Phones: the compare bar is a full-width dock along the bottom edge (clear of the phone home bar). */
+@media(max-width:767px){
+  .cmp-bar{padding-bottom:calc(.7rem + env(safe-area-inset-bottom,0px))}
+}
 .cmp-bar-head{display:flex;align-items:center;gap:.45rem;font-size:.86rem;color:var(--ink);flex:none}
+/* While the phone bar is visible --dock adds its height so toasts and the offline bar clear it.
+   (The class is set by compare.js when it shows or hides the bar; the value is the bar's measured
+   height, with this 76px as the fallback before the first measurement.) */
+body.has-cmp-bar{--dock:76px}
 .cmp-bar-ic{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--primary-soft);color:var(--primary)}
 .cmp-bar-chips{display:flex;gap:.35rem;flex-wrap:wrap;flex:1;min-width:0}
 .cmp-chip{
@@ -675,6 +730,7 @@ tr.pass td{color:var(--muted);background:var(--surface-2)}
   font-weight:500;color:var(--muted);cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s;
 }
 .tabs button:hover{color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px;border-radius:var(--r-xs) var(--r-xs) 0 0}
 .tabs button[aria-selected=true]{color:var(--primary);border-color:var(--primary);font-weight:600}
 
 .route{list-style:none;margin:0;padding:0 0 0 1.4rem;position:relative}
@@ -835,12 +891,11 @@ tr.pass td{color:var(--muted);background:var(--surface-2)}
 .data-panel>p{padding:0 1rem}
 .dl-row{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem 1rem;border-top:1px solid var(--border);flex-wrap:wrap}
 .dl-row:first-of-type{border-top:0}
-.dl-row .row{flex-wrap:nowrap}
 
 /* ---------- toast / footer ---------- */
 /* Floating, high-contrast cards: dark elevated surface in both themes (white-on-white and
    dark-on-dark both became unreadable before). Icon + message + optional link/action + close. */
-.toasts{position:fixed;bottom:1.2rem;right:1.2rem;display:grid;gap:.55rem;z-index:9999;justify-items:end;pointer-events:none}
+.toasts{position:fixed;bottom:calc(1.2rem + var(--dock));right:1.2rem;display:grid;gap:.55rem;z-index:9999;justify-items:end;pointer-events:none}
 .toast{
   pointer-events:auto;display:flex;align-items:center;gap:.7rem;
   max-width:min(90vw,380px);padding:.75rem .8rem .75rem .9rem;
@@ -854,61 +909,98 @@ tr.pass td{color:var(--muted);background:var(--surface-2)}
 .toast-close{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--toast-muted);cursor:pointer;transition:background .15s,color .15s}
 .toast-close:hover{background:var(--toast-bg-2);color:var(--toast-text)}
 .toast-close:focus-visible{outline:2px solid var(--toast-accent);outline-offset:1px}
-.toast.link{color:var(--toast-text);text-decoration:none}
-.toast.link:hover{text-decoration:none;background:var(--toast-bg-2);border-color:rgba(148,163,184,.4)}
 .toast-act{flex:none;font-size:.8rem;font-weight:700;color:var(--toast-link);white-space:nowrap}
-.toast.link:hover .toast-act{color:#fff}
 /* Email-verification reminder: amber envelope notice that floats instead of pushing the page. */
 .toast.notice{border-color:var(--toast-warn-border);background:var(--toast-bg)}
 .toast.notice::before{background:var(--toast-warn)}
 .toast.notice .toast-ic{background:rgba(245,158,11,.16);color:var(--toast-warn)}
 .toast.notice .toast-link{color:var(--toast-link);font-weight:600;text-decoration:none}
 .toast.notice .toast-link:hover{color:var(--toast-warn);text-decoration:underline}
+/* Link-toast variant (whole card is a link): one definition only. */
+.toast.link{color:var(--toast-text);text-decoration:none;display:flex;gap:.6rem;align-items:center}
+.toast.link:hover{text-decoration:none;background:var(--toast-bg-2);border-color:rgba(148,163,184,.4);box-shadow:0 16px 34px rgba(11,37,69,.42)}
+.toast.link:hover .toast-act{color:#fff}
 
 /* ---------- footer ---------- */
-.foot{background:var(--surface);border-top:1px solid var(--border);color:var(--muted);font-size:.86rem;margin-top:3rem}
-.foot .foot-grid{
-  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,1.1fr);
-  gap:2rem 2.5rem;padding-top:2.6rem;padding-bottom:2rem;align-items:start;
+/* Compact navy closing block, in both themes: on the left the identity (logo, slogan, non-official
+   notice), then Navigasi and Informasi as two link columns, and one thin status line under a
+   hairline divider. Colours are declared locally so the footer stays deep navy even in the light
+   theme while the rest of the page keeps its white surfaces. */
+.foot{
+  --foot-ink:#eef4ff;--foot-text:#d6e2f2;--foot-muted:#a8bad2;--foot-faint:#8ea3c0;
+  --foot-line:rgba(148,175,214,.20);--foot-band:rgba(77,148,240,.12);
+  --foot-accent:#7fb4f7;--foot-warn:#f0b35a;
+  background:#0f1e33;
+  background-image:linear-gradient(180deg,var(--foot-band),transparent 68%);
+  border-top:1px solid rgba(148,175,214,.16);
+  color:var(--foot-muted);font-size:.84rem;margin-top:2.4rem;
 }
-.foot-brand{display:grid;gap:.55rem;justify-items:start}
+:root[data-theme=dark] .foot{background:#0e1b2e}
+.foot-inner{padding-top:1.35rem;padding-bottom:.85rem}
+.foot .foot-grid{
+  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.55fr) minmax(0,.7fr);
+  gap:.9rem 2.5rem;align-items:start;
+}
+.foot-brand{display:grid;gap:.3rem;justify-items:start;min-width:0;max-width:44ch}
 .foot-logo{
-  display:inline-flex;align-items:center;gap:.5rem;color:var(--ink);text-decoration:none;
-  font-family:var(--font-head);font-weight:800;font-size:1.02rem;
+  display:inline-flex;align-items:center;gap:.45rem;color:var(--foot-ink);text-decoration:none;
+  font-family:var(--font-head);font-weight:800;font-size:.98rem;letter-spacing:-.01em;
 }
 .foot-logo:hover{text-decoration:none}
-.foot-logo b{color:var(--primary)}
+.foot-logo b{color:var(--foot-accent)}
 .foot-logo-ic{
-  display:grid;place-items:center;width:34px;height:34px;border-radius:10px;
-  background:linear-gradient(150deg,var(--primary),#2f86e8);color:#fff;
-  box-shadow:0 4px 10px rgba(0,102,204,.24);
+  display:grid;place-items:center;width:26px;height:26px;border-radius:8px;
+  background:linear-gradient(150deg,var(--foot-accent),#2f86e8);color:#fff;
+  box-shadow:0 3px 8px rgba(0,102,204,.28);
 }
-.foot-title{margin:.15rem 0 0;color:var(--ink);font-family:var(--font-head);font-weight:700;font-size:.95rem}
+.foot-slogan{margin:0;color:var(--foot-text);font-family:var(--font-head);font-weight:600;font-size:.86rem}
+/* The non-official notice keeps its meaning but loses the card look: a quiet left rule and text. */
 .foot-note{
-  margin:.35rem 0 0;padding:.7rem .85rem;max-width:44ch;border-radius:var(--r-xs);
-  background:var(--warn-soft);color:var(--text);border-left:3px solid var(--warn);
-  font-size:.8rem;line-height:1.6;
+  margin:.12rem 0 0;padding:0 0 0 .55rem;border-left:2px solid var(--foot-warn);
+  color:var(--foot-muted);font-size:.74rem;line-height:1.45;
 }
-.foot-col{display:grid;gap:.45rem;justify-items:start;align-content:start}
+/* Link groups read top-down under a small heading; each link is one line, no extra boxes. */
+.foot-col{display:flex;flex-direction:column;align-items:flex-start;gap:.12rem;min-width:0}
 .foot-col h3{
-  margin:0 0 .2rem;font-size:.72rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
-  color:var(--ink);font-family:var(--font-body);
+  margin:0 0 .3rem;font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--foot-ink);font-family:var(--font-body);
 }
-.foot-col a{color:var(--muted);text-decoration:none;font-size:.88rem;transition:color .15s}
-.foot-col a:hover{color:var(--primary);text-decoration:none}
-/* Footer buttons (e.g. keyboard-shortcut help) match the link styling exactly. */
-.foot-col .foot-link{font:inherit;font-size:.88rem;color:var(--muted);background:none;border:0;padding:0;cursor:pointer;text-align:left;transition:color .15s}
-.foot-col .foot-link:hover{color:var(--primary)}
-.foot-src{margin:.5rem 0 0;font-size:.78rem;line-height:1.6;color:var(--muted-2);max-width:34ch}
+.foot-col a,.foot-col .foot-link{
+  font:inherit;font-size:.82rem;line-height:1.45;color:var(--foot-muted);text-decoration:none;
+  background:none;border:0;padding:0;cursor:pointer;text-align:left;transition:color .15s;
+}
+.foot-col a:hover,.foot-col .foot-link:hover{color:var(--foot-accent)}
+.foot-col a:focus-visible,.foot-col .foot-link:focus-visible,.foot-logo:focus-visible{
+  outline:2px solid var(--foot-accent);outline-offset:3px;border-radius:4px;
+}
+/* Bottom line: copyright + status on one row, the data-source sentence on the quiet row beneath. */
 .foot .foot-bottom{
-  display:flex;align-items:center;justify-content:space-between;gap:.6rem 1.5rem;flex-wrap:wrap;
-  border-top:1px solid var(--border);padding-top:1rem;padding-bottom:1.4rem;font-size:.8rem;color:var(--muted-2);
+  display:flex;align-items:center;justify-content:space-between;gap:.35rem 1.5rem;flex-wrap:wrap;
+  border-top:1px solid var(--foot-line);margin-top:1rem;padding-top:.65rem;
+  font-size:.75rem;color:var(--foot-faint);
 }
-.foot-ver b{color:var(--text);font-weight:600}
+.foot-src{flex:1 1 100%;order:3;margin:0;max-width:none;line-height:1.45}
+.foot-copy{white-space:nowrap}
+.foot-ver{white-space:nowrap}
+.foot-ver b{color:var(--foot-text);font-weight:600}
 
-@media(max-width:860px){
-  .foot .foot-grid{grid-template-columns:minmax(0,1fr);gap:1.6rem;padding-top:2rem}
-  .foot-col{grid-auto-flow:row}
+@media(max-width:1024px){
+  /* Tablets: identity takes the first row, the two link groups share the row underneath and lay
+     their links out side by side so the block stays shallow. */
+  .foot .foot-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem 2rem}
+  .foot-brand{grid-column:1/-1;max-width:none}
+  .foot-col{flex-direction:row;flex-wrap:wrap;column-gap:1rem;row-gap:.05rem}
+  .foot-col h3{flex-basis:100%}
+}
+@media(max-width:560px){
+  /* Phones: one column, tighter rhythm, links get a comfortable tap area; copyright and status
+     share a row and the long source note sits underneath. */
+  .foot{margin-top:1.8rem}
+  .foot-inner{padding-top:1.05rem;padding-bottom:.75rem}
+  .foot .foot-grid{grid-template-columns:minmax(0,1fr);gap:.75rem}
+  .foot-col{row-gap:0;column-gap:1.05rem}
+  .foot-col a,.foot-col .foot-link{display:inline-flex;align-items:center;min-height:36px;padding-block:.3rem;line-height:1.3}
+  .foot .foot-bottom{margin-top:.8rem;padding-top:.55rem;gap:.15rem 1rem}
 }
 
 @media print{.nav,.foot,.filters,.pager,.seg,.tabs,.btn,.heart,.no-print,.toast,.toasts,.next-dep{display:none!important}}
@@ -994,11 +1086,12 @@ tr.pass td{color:var(--muted);background:var(--surface-2)}
   cursor:pointer;text-decoration:none;display:inline-flex;gap:.3rem;align-items:center;transition:background .15s,color .15s;
 }
 .pbtn:hover{background:var(--surface-2);color:var(--ink)}
-.pbtn[aria-pressed=true]{color:#e5484d}
+.pbtn[aria-pressed=true]{color:var(--like)}
 .pbtn.sv[aria-pressed=true]{color:var(--primary)}
 details.more{position:relative;margin-left:auto}
-/* keep the open menu above the cards that follow it in the feed */
-details.more[open]{z-index:60}
+/* keep the open menu above the cards that follow it in the feed, and above the floating compare
+   bar (z-index 900), so a menu near the bottom of the screen is never covered by it */
+details.more[open]{z-index:950}
 details.more>summary{list-style:none;cursor:pointer;padding:.35rem .7rem;border-radius:var(--r-xs);color:var(--muted)}
 details.more>summary::-webkit-details-marker{display:none}
 details.more>summary:hover{background:var(--surface-2)}
@@ -1139,38 +1232,116 @@ ul.keys .keys-k{display:inline-flex;flex:none}
 /* Row actions stay quiet until hover/focus so the list remains calm; on touch they are always shown. */
 .notif-acts{display:flex;gap:.1rem;align-items:center}
 .notif-act{width:32px;height:32px;padding:0;display:inline-grid;place-items:center;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;opacity:0;transition:opacity .15s,color .15s,background .15s}
-.notif:hover .notif-act,.notif:focus-within .notif-act{opacity:1}
+.notif:hover .notif-act,.notif:focus-within .notif-act,.notif-act:focus-visible{opacity:1}
 .notif-act:hover{background:var(--surface-2);color:var(--ink)}
 .notif-act.on{color:var(--warn);opacity:1}
 .notif-act.danger:hover{color:var(--bad)}
-@media(hover:none){.notif-act{opacity:1}}
+/* Touch and keyboard-only users never trigger :hover, so the actions must be visible there too. */
+@media(hover:none),(pointer:coarse){.notif-act{opacity:1}}
 @media(max-width:560px){
   .notif{grid-template-columns:auto 1fr;gap:.6rem;padding:.7rem .8rem}
   .notif-acts{grid-column:1 / -1;justify-self:end}
-  .notif-act{width:36px;height:36px}
+  .notif-act{width:36px;height:36px;opacity:1}
 }
-.toast.link{color:#fff;text-decoration:none;display:flex;gap:.6rem;align-items:center}
-.toast.link:hover{text-decoration:none;box-shadow:0 16px 34px rgba(11,37,69,.42)}
-.toast-act{font-size:.8rem;font-weight:600;color:#9ecbff;white-space:nowrap}
-.toast.link:hover .toast-act{color:#fff}
 .hint-note{margin:.6rem 0 1rem;padding:.55rem .8rem;border:1px solid var(--border);border-left:3px solid var(--primary);border-radius:8px;background:var(--surface);color:var(--muted);font-size:.85rem}
 .hint-note a{color:var(--primary)}
 
 /* ---------- direct messages ---------- */
 .menu-badge{margin-left:.4rem;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 .35rem;border-radius:999px;background:var(--primary-fill);color:var(--on-primary);font-size:.7rem;font-weight:700}
-.dm-wrap{max-width:900px}
-.dm-picker{margin:.6rem 0 1rem;padding:.8rem .9rem;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface)}
-.dm-cands{display:flex;flex-wrap:wrap;gap:.4rem}
-.dm-cand{display:inline-flex;align-items:center;gap:.45rem;padding:.35rem .65rem .35rem .35rem;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:inherit;text-decoration:none;font-size:.88rem}
-.dm-cand:hover{border-color:var(--primary);color:var(--primary)}
-.dm-threads{gap:.35rem}
-.dm-thread{display:grid;grid-template-columns:auto 1fr auto;gap:.7rem;align-items:center;padding:.7rem .9rem;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);text-decoration:none;color:inherit;transition:border-color .15s,box-shadow .15s}
-.dm-thread:hover{border-color:var(--primary-soft-2);box-shadow:var(--shadow-sm)}
-.dm-thread.unread{background:var(--primary-soft);border-left:4px solid var(--primary)}
-.dm-thread-body{min-width:0}
-.dm-thread-top{display:flex;justify-content:space-between;gap:.5rem;align-items:baseline}
-.dm-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.dm-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 .4rem;border-radius:999px;background:var(--primary-fill);color:var(--on-primary);font-size:.75rem;font-weight:700}
+.dm-wrap{max-width:860px}
+
+/* --- inbox header --- */
+.dm-inbox-h{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:1rem 1.5rem;flex-wrap:wrap;
+  padding:1.55rem 0 1.15rem;
+}
+.dm-inbox-txt{min-width:0}
+.dm-inbox-txt h1{margin:0;letter-spacing:-.02em}
+.dm-inbox-txt p{margin:.3rem 0 0;color:var(--muted);font-size:.92rem;max-width:60ch}
+/* Primary "new message" action: full blue pill with a real icon, lifted shadow and a
+   translate-on-press so it feels like the same button family as the rest of the app. */
+.dm-new{
+  display:inline-flex;align-items:center;gap:.45rem;flex:none;
+  min-height:42px;padding:.55rem 1.1rem .55rem .95rem;border-radius:999px;
+  font-size:.9rem;font-weight:600;box-shadow:0 6px 16px rgba(0,102,204,.24);
+  transition:background .16s,border-color .16s,box-shadow .16s,transform .16s;
+}
+.dm-new svg{flex:none}
+.dm-new:hover{box-shadow:0 9px 22px rgba(0,102,204,.30);transform:translateY(-1px)}
+.dm-new:active{transform:translateY(0);box-shadow:0 3px 10px rgba(0,102,204,.24)}
+.dm-new:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+
+/* --- picker (friends to message) --- */
+.dm-picker{margin:0 0 1rem;padding:.85rem 1rem;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow-sm)}
+.dm-cands{display:flex;flex-wrap:wrap;gap:.45rem}
+.dm-cand{display:inline-flex;align-items:center;gap:.5rem;padding:.35rem .75rem .35rem .35rem;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:inherit;text-decoration:none;font-size:.88rem;transition:border-color .15s,background .15s,color .15s}
+.dm-cand:hover{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);text-decoration:none}
+.dm-cand:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+
+/* --- search + section label --- */
+.dm-toolbar{display:flex;align-items:center;gap:.75rem;margin:.2rem 0 .9rem}
+.dm-search-box{
+  position:relative;display:flex;align-items:center;flex:1 1 auto;max-width:360px;
+  color:var(--muted);
+}
+.dm-search-box>svg{position:absolute;left:.8rem;pointer-events:none}
+.dm-search{
+  width:100%;min-height:40px;padding:.5rem .8rem .5rem 2.35rem;
+  border:1px solid var(--border);border-radius:999px;background:var(--surface-2);
+  color:var(--text);font:inherit;font-size:.88rem;
+  transition:border-color .15s,box-shadow .15s,background .15s;
+}
+.dm-search::placeholder{color:var(--muted-2)}
+.dm-search:hover{border-color:var(--border-strong)}
+.dm-search:focus{outline:none;border-color:var(--primary);background:var(--surface);box-shadow:0 0 0 3px var(--primary-soft)}
+.dm-section{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;margin:0 0 .55rem;padding:0 .15rem}
+.dm-section h2{margin:0;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.dm-total{font-size:.78rem;color:var(--muted-2);font-variant-numeric:tabular-nums}
+
+/* --- conversation cards --- */
+.dm-threads{gap:.55rem;margin:0}
+.dm-thread{
+  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  gap:.85rem;align-items:center;padding:.85rem .95rem;
+  border:1px solid var(--border);border-radius:var(--r-sm);
+  background:var(--surface);color:inherit;text-decoration:none;
+  box-shadow:var(--shadow-sm);
+  transition:border-color .16s,background .16s,box-shadow .16s,transform .16s;
+}
+.dm-thread:hover{border-color:var(--primary-soft-2);background:var(--surface-2);box-shadow:var(--shadow-hover);transform:translateY(-1px);text-decoration:none}
+.dm-thread:active{transform:translateY(0)}
+.dm-thread:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+/* Unread: a thin accent rail on the left plus a faint blue wash, not a heavy filled block. */
+.dm-thread.unread{border-color:var(--primary-soft-2);background:linear-gradient(90deg,var(--primary-soft),var(--surface) 60%)}
+.dm-thread.unread::before{content:"";position:absolute;left:0;top:.55rem;bottom:.55rem;width:3px;border-radius:999px;background:var(--primary)}
+:root[data-theme=dark] .dm-thread.unread{background:linear-gradient(90deg,rgba(77,148,240,.14),var(--surface) 60%)}
+/* Avatar: circle, subtle surface ring so photos never melt into the card. */
+.dm-thread .dm-av{width:46px;height:46px;font-size:1.05rem;background:var(--primary-soft);border:1px solid var(--border);box-shadow:0 0 0 3px var(--surface-2)}
+.dm-thread-body{min-width:0;display:grid;gap:.12rem}
+.dm-thread-name{font-family:var(--font-head);font-weight:700;font-size:.95rem;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-thread.unread .dm-thread-name{color:var(--primary)}
+.dm-preview{margin:0;font-size:.85rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.dm-thread .badge{margin-top:.25rem;justify-self:start}
+.dm-thread-side{display:flex;flex-direction:column;align-items:flex-end;gap:.4rem;flex:none;min-height:100%;justify-content:space-between}
+.dm-thread-time{font-size:.75rem;color:var(--muted-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dm-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 .45rem;border-radius:999px;background:var(--primary-fill);color:var(--on-primary);font-size:.74rem;font-weight:700;line-height:1;box-shadow:0 2px 6px rgba(0,102,204,.28)}
+.dm-nomatch{padding:1.4rem 1rem;text-align:center;color:var(--muted);font-size:.9rem;border:1px dashed var(--border-strong);border-radius:var(--r-sm);background:var(--surface)}
+
+/* --- empty state: a calm, centred prompt with an icon, not a bare sentence --- */
+.dm-empty{
+  display:grid;justify-items:center;gap:.35rem;text-align:center;
+  padding:3.2rem 1.4rem;margin-top:.4rem;
+  border:1px dashed var(--border-strong);border-radius:var(--r);
+  background:var(--surface);
+}
+.dm-empty-ic{
+  display:grid;place-items:center;width:68px;height:68px;margin-bottom:.35rem;
+  border-radius:50%;background:var(--primary-soft);color:var(--primary);
+  border:1px solid var(--primary-soft-2);
+}
+.dm-empty h2{margin:0;font-size:1.05rem;color:var(--ink)}
+.dm-empty p{margin:0;max-width:34ch;color:var(--muted);font-size:.9rem}
+.dm-empty .btn{margin-top:.9rem}
 
 /* chat pane: header, scrolling messages, composer pinned at the bottom */
 .dm-chat{
@@ -1327,6 +1498,18 @@ ul.keys .keys-k{display:inline-flex;flex:none}
 
 @media(max-width:767px){
   .dm-wrap{padding-bottom:.3rem}
+  /* Inbox on phones: title and description first, then a full-width primary action that is easy
+     to reach; search expands to the whole width and cards keep their three-part layout. */
+  .dm-inbox-h{flex-direction:column;align-items:stretch;gap:.9rem;padding:1.05rem 0 .85rem}
+  .dm-new{align-self:stretch;justify-content:center;min-height:46px}
+  .dm-toolbar{margin:.1rem 0 .8rem}
+  .dm-search-box{max-width:none}
+  .dm-thread{padding:.8rem .85rem;gap:.75rem}
+  .dm-thread .dm-av{width:42px;height:42px;font-size:.98rem;box-shadow:0 0 0 2px var(--surface-2)}
+  .dm-thread-name{font-size:.92rem}
+  .dm-preview{font-size:.82rem}
+  .dm-thread-side{gap:.3rem}
+  .dm-empty{padding:2.4rem 1.1rem}
   .dm-chat{
     height:calc(100vh - var(--nav-h) - 20px);height:calc(100dvh - var(--nav-h) - 20px);
     border-radius:0;border-left:0;border-right:0;margin:0 -1rem;
@@ -1600,7 +1783,7 @@ details.more .friend-badge+.user-menu{min-width:190px}
 
 /* ---------- offline (sesi 11): status bar + saved routes ---------- */
 .offline-bar{
-  position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:9998;
+  position:fixed;left:50%;bottom:calc(1rem + var(--dock));transform:translateX(-50%);z-index:9998;
   display:flex;align-items:center;gap:.55rem;max-width:min(94vw,560px);
   padding:.6rem .8rem;border-radius:12px;
   background:var(--navy,#12203a);color:#fff;font-size:.86rem;
@@ -1624,7 +1807,7 @@ details.more .friend-badge+.user-menu{min-width:190px}
 .off-main{min-width:0;flex:1 1 200px;display:grid;gap:.15rem}
 .off-main b{font-size:.9rem;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 @media(max-width:767px){
-  .offline-bar{left:.75rem;right:.75rem;bottom:.75rem;max-width:none;transform:none}
+  .offline-bar{left:.75rem;right:.75rem;bottom:calc(.75rem + var(--dock));max-width:none;transform:none}
   .offline-bar.out{transform:translateY(8px)}
   .off-item{align-items:stretch}
 }
@@ -1686,7 +1869,7 @@ details.more .friend-badge+.user-menu{min-width:190px}
   .qs input[type=search]{width:100%;font-size:.9rem}
   .ver-wrap select{max-width:150px;font-size:.82rem}
   .hero-in{grid-template-columns:minmax(0,1fr);gap:2rem}
-  .hero-visual{order:2;max-width:620px}
+  .hero-visual{order:2;max-width:720px;width:100%;margin-inline:auto}
   .hero h1{max-width:none}
   .features{grid-template-columns:1fr;margin-top:0}
   .split{grid-template-columns:minmax(0,1fr);gap:2.4rem}
@@ -1733,13 +1916,16 @@ details.more .friend-badge+.user-menu{min-width:190px}
   .post-h{flex-wrap:wrap}
   .pinfo{padding:0 1rem 1rem}
   .cm.rep{margin-left:1rem}
-  .toasts{left:.85rem;right:.85rem;bottom:.85rem;justify-items:stretch}
+  .toasts{left:.85rem;right:.85rem;bottom:calc(.85rem + var(--dock));justify-items:stretch}
   .toast{width:100%;max-width:100%;padding:.7rem .7rem .7rem .8rem}
   .split-visual .info-float{position:static;margin:0 1rem;transform:translateY(-1.35rem);border-top-left-radius:0;border-top-right-radius:0;box-shadow:var(--shadow)}
 }
 /* ---------- mobile phones (≤767px): one-row header, search overlay, drawer ---------- */
 @media(max-width:767px){
   :root{--anchor-gap:92px}
+  /* Touch targets live in the dedicated block at the end of this file: later media queries would
+     otherwise override them. */
+  .toasts{bottom:calc(.85rem + env(safe-area-inset-bottom,0px) + var(--dock))}
   /* A single compact row: brand (left) · search icon · theme icon · burger (right).
      Only when JS is present: without it the tools stay visible in a second row below. */
   html.js .nav-in{flex-wrap:nowrap;padding:.5rem .9rem;gap:.4rem;position:relative}
@@ -1756,6 +1942,8 @@ details.more .friend-badge+.user-menu{min-width:190px}
      tucked under it. Measure from the actual navbar height instead of a fixed value; the gap is
      added to the section's own padding so it never doubles up. */
   .hero{padding-top:calc(var(--nav-h) + .45rem);padding-bottom:1.7rem}
+  /* Phones: a wider landscape crop keeps the photo from eating the first screen. */
+  .hero-photo{aspect-ratio:16/9;border-radius:18px}
   /* The feature cards follow the hero directly, so their own top padding would stack on top of
      the hero's bottom padding and open a ~64px hole. Open it once, here (~32px total). */
   .features{padding-top:0}
@@ -1872,6 +2060,29 @@ details.more .friend-badge+.user-menu{min-width:190px}
 .disc-card .composer h3,.disc-card .composer .post-h{display:none}
 .disc-card .disc-card-head{flex-wrap:wrap}
 @media print{.disc-card{display:none!important}}
+/* Journey-book crossings (Tahap 4 · Sesi 14): informational list of persilangan/penyusulan. Kept
+   flat and scannable — one line per event, the current train highlighted on a train page. */
+.xing-card{margin-top:1.4rem}
+.xing-top{align-items:flex-start}
+.xing-count{flex:none;font-variant-numeric:tabular-nums}
+.xing-list{list-style:none;margin:.2rem 0 0;padding:0;display:flex;flex-direction:column;gap:.15rem}
+.xing-row{padding:.6rem 0;border-bottom:1px solid var(--border)}
+.xing-row:last-child{border-bottom:0}
+.xing-head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:.25rem}
+.xing-time{font-variant-numeric:tabular-nums;font-weight:700;font-size:.92rem}
+.xing-station{font-size:.86rem;color:var(--muted)}
+.xing-pair{font-size:.92rem;line-height:1.45;min-width:0}
+.xing-pair a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
+.xing-pair a:hover{color:var(--primary);border-color:var(--primary)}
+.xing-self{font-weight:700;color:var(--ink)}
+.xing-verb{color:var(--muted)}
+.xing-meta{margin-top:.2rem}
+.xing-empty{padding:.6rem 0;color:var(--muted)}
+@media(max-width:767px){
+  .xing-head{gap:.35rem}
+  .xing-pair{font-size:.9rem}
+}
+@media print{.xing-card{display:none!important}}
 @media(max-width:420px){
   .brand-top{font-size:.98rem}
   .brand-ic{width:36px;height:36px;font-size:1.1rem}
@@ -1881,5 +2092,57 @@ details.more .friend-badge+.user-menu{min-width:190px}
   .busy-grid{grid-template-columns:1fr}
   .seg{width:100%}
   .seg button{flex:1}
+}
+/* ---------- page-header actions (sesi 15): one line on phones ---------- */
+/* `headerActions()` keeps the two primary buttons in the header and moves the rest into a "⋯"
+   dropdown. Desktop and tablet hide the dropdown and show the full row exactly as before; only
+   phones swap the wrapper, so a seven-button header stops wrapping into three rows at 375px. */
+.ha-row{flex-wrap:nowrap;align-items:center;justify-content:flex-end}
+.ha-main{flex-wrap:wrap;justify-content:flex-end}
+.ha-extra{flex-wrap:wrap;justify-content:flex-end}
+.ha-more-wrap{display:none}
+.ha-more-wrap[hidden]{display:none}
+@media(max-width:767px){
+  .ha-row{flex:1 1 100%;width:100%;justify-content:flex-start}
+  .ha-main{flex:0 0 auto;flex-wrap:nowrap;gap:.4rem}
+  .ha-more-wrap{display:block;flex:none;margin-left:auto}
+  .ha-main .btn,.ha-main .heart{white-space:nowrap}
+  /* Icon-only buttons in the primary row are square on phones: 44px is the comfortable target. */
+  .ha-main .cmp-btn,.ha-main .heart{width:44px;height:44px;padding:0}
+  .ha-more>summary{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);color:var(--ink);cursor:pointer}
+  .ha-more>summary:hover{background:var(--surface-2)}
+  .ha-more .ha-menu{min-width:220px}
+  .ha-more .ha-menu .btn{display:block;width:100%;text-align:left}
+  /* In the station header the wrapper is the direct child, so the generic `.station-h .row` rule
+     above would let the row itself wrap; the phone row stays one line with the dropdown at the end. */
+  .station-h .ha-row{flex-wrap:nowrap;justify-content:flex-start}
+  .station-h .ha-main{flex-wrap:nowrap}
+  .station-h .ha-main .btn,.station-h .ha-main .heart{min-height:44px;padding:.5rem .8rem;font-size:.85rem}
+  .station-h .ha-main .heart{width:44px;height:44px;padding:0}
+}
+/* ---------- accessibility (tahap 4 · sesi 13): touch targets on phones ---------- */
+/* WCAG 2.5.8 asks for 24px minimum and 44px is the comfortable size. Every tappable control that
+   was smaller than 44px grows here. This block sits last on purpose: earlier media queries set
+   38–40px for the pager, station header buttons and segment tabs, and the cascade would otherwise
+   undo these rules. Desktop and tablet are unaffected because the block is phone-only. */
+@media(max-width:767px){
+  .btn.sm,.btn.ghost.sm,.chip,.chip-filter,.cmp-inline button,.itn-act,.pager .btn,
+  .seg button,.seg-wrap button,.set-seg button,.heart,.pager .per-page select,
+  .fr-opt,.cmp-btn,.pbtn,.people-tabs button,.tab{min-height:44px}
+  .btn.sm,.chip,.chip-filter,.cmp-inline button,.itn-act,.seg button,.fr-opt,.cmp-btn,.pbtn,
+  .people-tabs button{display:inline-flex;align-items:center;justify-content:center}
+  .station-h .row .btn,.station-h .row .heart{min-height:44px;padding:.5rem .8rem;font-size:.85rem}
+  .station-h .row .heart{width:44px;height:44px;padding:0}
+  .pager .btn{padding:.55rem .85rem}
+  .pager .per-page select{min-height:44px;padding:.45rem .55rem}
+  .icon-btn,.burger{min-width:44px;min-height:44px;height:44px;width:44px}
+  .seg{border-radius:12px}
+  .seg button{padding-left:.55rem;padding-right:.55rem}
+  .f input,.f select{min-height:44px;padding-top:.62rem;padding-bottom:.62rem}
+  /* Free-standing selects (community filters, list page-size, sort menus) grow too; they keep their
+     own padding so the text stays centred. */
+  #main select{min-height:44px}
+  /* Dropdown menu items (profile, post ⋯ menu) are full-row targets on touch screens. */
+  .user-menu a,.user-menu button{min-height:44px}
 }
 

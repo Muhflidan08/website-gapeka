@@ -28,6 +28,7 @@ import { refresh, refreshUnread, logout, state, isAdmin } from './session.js';
 import { registerServiceWorker } from './pwa.js';
 import { mountOfflineIndicator } from './offline.js';
 import { mountCompareBar } from './compare.js';
+import { focusMain } from './a11y.js';
 import { get as getPref, set as setPref, apply as applyPrefs } from './prefs.js';
 
 const main = document.getElementById('main');
@@ -46,7 +47,12 @@ async function render() {
   const path = raw.split('?')[0];
   const my = ++token;
   const hit = routes.map(([re, nav, fn]) => [re.exec(path), nav, fn]).find(([m]) => m);
-  document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('on', hit && a.dataset.nav === hit[1]));
+  document.querySelectorAll('.menu a').forEach((a) => {
+    const on = !!(hit && a.dataset.nav === hit[1]);
+    a.classList.toggle('on', on);
+    // Tell assistive tech which section is current, not just which link is coloured.
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   document.getElementById('menu').classList.remove('open');
   document.getElementById('burger').setAttribute('aria-expanded', 'false');
   setMenuIcon(false);
@@ -54,8 +60,17 @@ async function render() {
   if (!hit) { setTitle('Halaman tidak ditemukan'); main.append(h('div', { class: 'wrap section' }, h('div', { class: 'empty' }, h('h1', { text: '404' }), h('p', { text: 'Halaman tidak ditemukan.' }), h('a', { class: 'btn', href: '#/' }, 'Ke Beranda')))); return; }
   const [m, , fn] = hit;
   try { await fn(main, m[1] ? decodeURIComponent(m[1]) : null, () => my === token); } catch (e) { if (my === token) { console.error(e); main.append(h('div', { class: 'wrap section' }, h('div', { class: 'error', role: 'alert' }, h('p', { text: e.message || 'Terjadi kesalahan.' })))); } }
-  if (my === token) { window.scrollTo(0, 0); if (state.user) refreshUnread(); }
+  if (my === token) {
+    window.scrollTo(0, 0);
+    // Hand focus to the new page (heading, else <main>) so keyboard and screen-reader users are
+    // not left on the old page's link. Skipped on the very first render unless the URL has a hash,
+    // where the browser's own focus handling should win.
+    if (booted || location.hash) focusMain(main);
+    booted = true;
+    if (state.user) refreshUnread();
+  }
 }
+let booted = false;
 const ready = Promise.all([refresh(), loadVersions(api).catch(() => null)]);
 addEventListener('hashchange', render);
 ready.then(() => {
@@ -68,6 +83,19 @@ ready.then(() => {
     if (!/^\/(masuk|daftar|lupa|reset)/.test(next)) location.hash = '#/masuk?next=' + encodeURIComponent(next);
   }
 });
+
+// The skip link must not change the URL hash: the SPA router reads the hash, and "#main" would be
+// treated as an unknown page (404). Instead, intercept the click and move focus to <main> directly.
+const skip = document.querySelector('.skip');
+if (skip) {
+  skip.addEventListener('click', (e) => {
+    e.preventDefault();
+    const m = document.getElementById('main');
+    if (!m) return;
+    m.focus();
+    try { m.scrollIntoView({ block: 'start', behavior: 'auto' }); } catch { /* ignore */ }
+  });
+}
 
 // Replace any static [data-icon] markers in index.html with vector icons.
 hydrateIcons();

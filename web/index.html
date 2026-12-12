@@ -58,42 +58,45 @@
   </div>
   <div id="nav-searchbar" class="nav-searchbar" hidden></div>
 </header>
+<div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="notice-slot" class="wrap"></div>
-<main id="main" tabindex="-1"></main>
+<main id="main" tabindex="-1" aria-label="Konten utama"></main>
 <footer class="foot">
-  <div class="wrap foot-grid">
-    <div class="foot-brand">
-      <a class="foot-logo" href="#/" aria-label="GAPEKA 2026 - Beranda">
-        <span class="foot-logo-ic" aria-hidden="true" data-icon="train" data-size="20"></span>
-        <span>GAPEKA <b>2026</b></span>
-      </a>
-      <p class="foot-title">GAPEKA 2026 — Jadwal Kereta Api Indonesia</p>
-      <p class="foot-note">Situs ini bukan layanan resmi PT KAI/Kemenhub. Periksa kembali ke kanal resmi sebelum bepergian.</p>
+  <div class="wrap foot-inner">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="foot-logo" href="#/" aria-label="GAPEKA 2026 - Beranda">
+          <span class="foot-logo-ic" aria-hidden="true" data-icon="train" data-size="18"></span>
+          <span>GAPEKA <b>2026</b></span>
+        </a>
+        <p class="foot-slogan">GAPEKA 2026 — Jadwal Kereta Api Indonesia</p>
+        <p class="foot-note">Situs ini bukan layanan resmi PT KAI/Kemenhub. Periksa kembali ke kanal resmi sebelum bepergian.</p>
+      </div>
+      <nav class="foot-col" aria-label="Navigasi footer">
+        <h3>Navigasi</h3>
+        <a href="#/">Beranda</a>
+        <a href="#/jadwal">Jadwal</a>
+        <a href="#/rencana">Rencana</a>
+        <a href="#/stasiun">Stasiun</a>
+        <a href="#/komunitas">Komunitas</a>
+      </nav>
+      <div class="foot-col">
+        <h3>Informasi</h3>
+        <a href="#/tentang">Tentang</a>
+        <a href="#/panduan">Panduan</a>
+        <a href="#/pengaturan">Pengaturan situs</a>
+        <a href="#/kontak">Kontak</a>
+        <button type="button" class="foot-link" id="shortcuts-help">Pintasan keyboard</button>
+      </div>
     </div>
-    <nav class="foot-col" aria-label="Navigasi footer">
-      <h3>Navigasi</h3>
-      <a href="#/">Beranda</a>
-      <a href="#/jadwal">Jadwal</a>
-      <a href="#/rencana">Rencana</a>
-      <a href="#/stasiun">Stasiun</a>
-      <a href="#/komunitas">Komunitas</a>
-    </nav>
-    <div class="foot-col">
-      <h3>Informasi</h3>
-      <a href="#/tentang">Tentang</a>
-      <a href="#/panduan">Panduan</a>
-      <a href="#/pengaturan">Pengaturan situs</a>
-      <a href="#/kontak">Kontak</a>
-      <button type="button" class="foot-link" id="shortcuts-help">Pintasan keyboard</button>
+    <div class="foot-bottom">
+      <span class="foot-copy">© 2026 GAPEKA 2026</span>
       <p class="foot-src">Data: GAPEKA 2026 - KP-DJKA 116, 117, 118, dan 119 Tahun 2026 (ditetapkan 30 Oktober 2026, berlaku 1 Desember 2026).</p>
+      <span class="foot-ver">Status data: <b id="foot-ver">GAPEKA 2026 · aktif</b></span>
     </div>
-  </div>
-  <div class="wrap foot-bottom">
-    <span>© 2026 GAPEKA 2026</span>
-    <span class="foot-ver">Status data: <b id="foot-ver">GAPEKA 2026 · aktif</b></span>
   </div>
 </footer>
-<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

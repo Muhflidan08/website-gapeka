@@ -23,7 +23,11 @@ Prasyarat:
 cd server
 npm install
 npm run import     # membangun server/data/gapeka.db dari ../data/*.json
-npm test           # menjalankan seluruh pengujian Node (smoke, auth, env, email, avatar, community, data, coords, coords-admin, admin-versions, routes, search-dataset, resolve, journeys, departures, pagination, watchlist, migrate, versioning-migration)
+npm run import:crossings  # memuat data-persilangan/*.jsonl ke tabel crossing_events (aditif, aman diulang)
+npm test           # menjalankan seluruh pengujian Node (smoke, auth, env, email, avatar, community, data, coords, coords-admin, admin-versions, routes, search-dataset, resolve, journeys, departures, pagination, watchlist, migrate, versioning-migration, fieldreports, discussions, comment-likes, offline, png, a11y, crossings)
+node test/email-broadcast.js       # kirim email test greeting ke semua pengguna (dry-run dengan --dry-run)
+node test/email-broadcast.js --verify # kirim email verify template ke semua pengguna
+node test/email-broadcast.js --reset  # kirim email reset password template ke semua pengguna
 npm start          # http://localhost:3000  (API di /api, situs di /)
 ```
 
@@ -43,7 +47,7 @@ cd server
 npm test
 ```
 `npm test` menjalankan seluruh suite:
-`node test/smoke.js && node test/auth.js && node test/env.js && node test/email.js && node test/avatar.js && node test/community.js && node test/data.js && node test/coords.js && node test/coords-admin.js && node test/admin-versions.js && node test/routes.js && node test/search-dataset.js && node test/resolve.js && node test/journeys.js && node test/filters.js && node test/departures.js && node test/pagination.js && node test/watchlist.js && node test/migrate.js && node test/versioning-migration.js && node test/fieldreports.js && node test/discussions.js && node test/comment-likes.js && node test/offline.js`.
+`node test/smoke.js && node test/auth.js && node test/env.js && node test/email.js && node test/avatar.js && node test/community.js && node test/notifications.js && node test/messages.js && node test/reminders.js && node test/data.js && node test/coords.js && node test/coords-admin.js && node test/admin-versions.js && node test/routes.js && node test/search-dataset.js && node test/resolve.js && node test/journeys.js && node test/filters.js && node test/departures.js && node test/pagination.js && node test/watchlist.js && node test/migrate.js && node test/versioning-migration.js && node test/fieldreports.js && node test/discussions.js && node test/comment-likes.js && node test/offline.js && node test/png.js && node test/a11y.js && node test/crossings.js`.
 
 - `test/filters.js` — filter jadwal: `GET /api/operators`, rentang jam `dep_after`/`dep_before` (termasuk lintas tengah malam), kelas dengan awalan `*` dan nilai ganda, operator, kombinasi dengan pencarian Dari–Ke.
 - `test/journeys.js` — `GET /api/journeys`: KA langsung, sambungan satu transit, urutan, arah terbalik, mode, stasiun tak dikenal, jam berangkat, batas waktu tunggu, lintas hari, tidak ada KA barang/dinas.
@@ -57,6 +61,9 @@ npm test
 - `test/discussions.js` — diskusi per-KA (Tahap 3 · Sesi 9): validasi KA tak dikenal, pembuatan dengan `train`, isolasi feed antar-KA, metadata `train` ter-hidrasi di feed utama, filter gabungan dengan kategori, dan edit yang mempertahankan/mengganti/menolak asosiasi.
 - `test/comment-likes.js` — like komentar (Tahap 3 · Sesi 10): like/unlike idempoten, hitungan per pembaca, penolakan tanpa sesi, komentar terhapus `404`, notifikasi `comment_like` (tanpa self), dan cascade saat postingan dihapus.
 - `test/offline.js` — paket offline (Tahap 4 · Sesi 11): perencana URL rute murni (jawaban journeys + tiap KA/stasiun/transit, versi jadwal ikut), data paket tersimpan yang rusak diabaikan, dan batas 10 paket.
+- `test/png.js` — ekspor PNG (Tahap 4 · Sesi 12): pembungkusan teks tidak melewati kotak dan memakai elipsis, lebar kolom adaptif tetap terbatas, daftar panjang dipangkas dengan baris ringkasan, serta data kartu KA dan Rencana (jam, transit, disclaimer) tersusun benar.
+- `test/a11y.js` — aksesibilitas (Tahap 4 · Sesi 13): penanda hari lintas tengah malam dibacakan sebagai "hari berikutnya" (bukan "+1" mentah), waktu kosong disebut "jam tidak tercantum", dan pembantu fokus/pengumuman tidak melempar galat saat DOM belum siap.
+- `test/crossings.js` — persilangan/penyusulan (Tahap 4 · Sesi 14): impor idempoten, bentuk API, filter, dan jaminan tabel timetabel tidak berubah.
 
 Masing-masing juga bisa dijalankan sendiri dengan `node test/<nama>.js`.
 Pengujian ini memakai database sementara sesuai implementasi test (bukan `gapeka.db`/`app.db` produksi). Pastikan dependensi sudah terpasang (`npm install`) dan Node.js LTS tersedia.
@@ -88,6 +95,7 @@ Publik/data:
   - `dep_after=HH:MM` menyaring keberangkatan di stasiun asal (bila hanya `dest` diisi, mengacu pada keberangkatan pertama KA). Nilai jam yang tidak valid diabaikan, bukan error. Respons menyertakan objek `segment` (`from`, `to`, `dep_after`, `resolved_from`, `resolved_to`, `ordered`, `asked_from`, `asked_to`) agar UI bisa menjelaskan kapan stasiun tidak ditemukan atau baru satu sisi yang diisi.
   - Stasiun yang hanya **melintas** (`kind = pass`) tidak dianggap titik naik/turun.
 - `GET /api/trains/:id` (id mis. `JAWA:14`, URL-encode)
+- `GET /api/crossings?train=<id|no>&station=<kode|nama>&jenis=persilangan|penyusulan&verify=&limit&page` — persilangan/penyusulan dari buku perjalanan KA (tabel `crossing_events`, terpisah dari jadwal; lihat sesi 14)
 - `GET /api/stations?q&area&island&unmapped=1&train&page&limit`
 - `GET /api/stations/:code` (KA dikelompokkan per kategori; berhenti vs melintas; `?dinas=1` untuk menyertakan KA dinas). Halaman detail juga menampilkan **KA berikutnya dari stasiun ini** (6 keberangkatan terdekat dalam 24 jam; jam yang sudah lewat dianggap besok) dengan tautan langsung ke Rencana.
 - `GET /api/journeys?from&to&after=HH:MM&min_transfer&max_wait&limit&sort=arr|dep&mode=all|direct|transfer` (Rencana Perjalanan)
@@ -211,6 +219,47 @@ Rencana perjalanan bisa disiapkan agar tetap terbuka tanpa koneksi, memakai cach
 - **Status offline:** bilah tetap di bawah layar hanya muncul saat `navigator.onLine` bernilai false, menampilkan jumlah rute tersimpan dan tautan **Kelola**; toast offline/online tetap muncul lewat `offline.js` (`mountOfflineIndicator`), terpisah dari registrasi service worker.
 - **Pengujian:** `test/offline.js` (perencana URL + penyimpanan paket); perilaku cache diuji manual di browser.
 
+## Ekspor jadwal sebagai gambar PNG (tahap 4 · sesi 12)
+Jadwal bisa diunduh sebagai gambar PNG untuk dibagikan di pesan singkat atau media sosial, dibuat sepenuhnya di perangkat tanpa server dan tanpa dependensi tambahan.
+- **Frontend:** `web/js/png.js` menggambar kartu 1080px (dirender 2× untuk teks tajam) langsung ke `<canvas>` dengan gaya navy/slate situs dan mengikuti tema terang/gelap. Dua bentuk kartu tersedia: `trainCardData` (jadwal Detail KA — jam, stasiun, keterangan, penanda rute start/stop/lintas) dan `journeyCardData` (satu perjalanan Rencana — leg, transit, waktu tunggu, durasi).
+- **Tombol:** **🖼 PNG** di toolbar Detail KA dan **🖼 PNG** di aksi tiap kartu perjalanan Rencana. Tombol memakai `no-print` seperti ekspor lain, menonaktifkan diri saat menggambar, lalu menyimpan `ka-<no>-<nama>-<tanggal>.png` atau `rencana-<dari>-<ke>-<jam>-<tanggal>.png`.
+- **Layout:** pembungkusan teks dicegah agar tidak melewati kotak (baris terakhir diberi elipsis), lebar kolom adaptif namun dibatasi 28%/32%, dan daftar yang terlalu panjang dipangkas dengan baris “n baris lainnya tidak ditampilkan” agar memori perangkat aman (tinggi kartu maksimal 4600px). Setiap kartu menyertakan footer “situs ini bukan layanan resmi PT KAI/Kemenhub”.
+- **Pengujian:** `test/png.js` (matematika layout + penyusunan data kartu); hasil gambar diuji manual di browser (terang, gelap, ponsel 375px).
+
+## Aksesibilitas dan penyempurnaan (tahap 4 · sesi 13)
+Situs bisa dipakai sepenuhnya dengan keyboard dan pembaca layar tanpa mengubah tampilan untuk pengguna lain.
+- **Fokus antarhalaman:** `web/js/a11y.js` memindahkan fokus ke judul halaman (`<h1>`) setelah navigasi di dalam aplikasi, sehingga pengguna keyboard tidak tertinggal di tautan halaman lama. Fokus memakai `preventScroll` agar posisi gulir tetap di atas.
+- **Pengumuman:** hasil daftar Jadwal dan Stasiun diumumkan lewat wilayah `aria-live` ("3.165 perjalanan ditemukan, halaman 1 dari 127"), dan daftar diberi `aria-busy` selama memuat. Tautan navigasi aktif memakai `aria-current="page"`; pager diberi label "halaman aktif" dan panah hiasan disembunyikan dari pembaca layar.
+- **Penanda hari:** waktu lintas tengah malam ("08:15+1") dibacakan "08:15 hari berikutnya"; waktu kosong "jam tidak tercantum"; rute di Rencana dibacakan "… menuju …".
+- **Kontras:** token `--muted-2` (placeholder dan teks kecil) dinaikkan ke `#5a6d88` di tema terang (≥4,5:1 di semua permukaan) dan `#8698b6` di tema gelap. Cincin fokus memakai `--focus-ring` opasitas penuh (≥3:1 sesuai WCAG 1.4.11).
+- **Mode kontras paksa:** blok `@media(forced-colors:active)` menyelaraskan border/lencana dengan palet sistem dan menjaga cincin fokus tetap terlihat di Windows high-contrast.
+- **Target sentuh ponsel:** tombol kecil, chip, tab segmen, ikon, pager, dan item menu naik ke tinggi 44px pada `max-width:767px` saja; ukuran desktop/tablet tidak berubah.
+- **Halaman Pengaturan:** bagian **Aksesibilitas** merangkum dukungan keyboard, pembaca layar, kontras, dan gerak (tanpa janji yang tidak dipenuhi), serta tombol "Lihat pintasan".
+- **Pengujian:** `test/a11y.js` (bentuk ucapan waktu/durasi); perilaku fokus, pengumuman, kontras, dan target sentuh diuji manual di browser (desktop 1280px, tablet 768px, ponsel 375/320px).
+
+## Persilangan & penyusulan KA (tahap 4 · sesi 14)
+Catatan pertemuan KA (bersilang/saling menyusul) dari anotasi buku perjalanan KA ditampilkan sebagai informasi pelengkap, terpisah dari jadwal aplikasi.
+- **Data:** dataset `data-persilangan/persilangan_ka_gapeka_jawa_2026.jsonl` (1.211 peristiwa: 602 persilangan, 609 penyusulan) disimpan di tabel **sendiri** `crossing_events` (skema aditif di `server/src/db/schema.sql`). Impor memakai `npm run import:crossings` (`src/db/import-crossings.js`), idempoten per `id`, dan **tidak pernah menyentuh** `stations`/`trains`/`stops` — karena dataset ini tidak diturunkan dari jadwal aplikasi.
+- **Isi baris:** dua blok KA (nomor, nama, relasi, peran, jenis perhentian, jam datang/berangkat, acuan, hari ke, nomor urut stasiun, halaman, kualifikasi) plus `gap_minutes` apa adanya dari sumber (tidak dihitung ulang dari hari), `verify`, `ringkasan`, dan `sumber` (keterangan asli). Anomali sumber dipertahankan (mis. mitra tidak ditemukan, simbol dua arah berbeda).
+- **API:** `GET /api/crossings?train=<id|no>&station=<kode|nama>&jenis=persilangan|penyusulan&verify=&limit&page` — mencocokkan KA berdasarkan **nomor** (di kedua sisi) dan stasiun berdasarkan **kode**; bila nomor KA tidak ada padanannya di timetabel (format dinas/lok berbeda), `train_id` sisi itu `null` tetapi peristiwa tetap dikembalikan.
+- **Frontend:** `web/js/crossings.js` (`crossingCard`) tampil di **Detail KA** (semua peristiwa KA itu, sisi KA sendiri ditebalkan) dan **Detail stasiun** (peristiwa di stasiun tersebut). Kartu ini `no-print`, hanya-baca, dan jam ditampilkan HH:MM dari sumber `HH:MM:SS`.
+- **Pengujian:** `test/crossings.js` (impor idempoten + bentuk API + filter + timetabel tidak berubah).
+
+## Perapian UI/UX (tahap 4 · sesi 15)
+Audit tampilan seluruh halaman dan perbaikan bertahap dengan CSS lebih dulu, lalu perubahan view JS yang minimal. Desktop dan tablet tetap seperti sebelumnya; perubahan tata letak hanya untuk ponsel (`max-width:767px`).
+- **Baris aksi header satu baris di ponsel:** `web/js/actions.js` (`headerActions`) menyimpan dua aksi utama (Bagikan, Favorit) tetap terlihat dan memindahkan sisanya (Ekspor CSV, Cetak, PNG, Kembali) ke menu **⋯**. Tombol yang sama dipindahkan antarwadah, bukan dibuat ulang, sehingga pendengar kliknya tetap hidup. Di desktop/tablet menu disembunyikan dan seluruh tombol kembali ke baris header seperti semula; halaman Detail KA dan Detail Stasiun jadi satu baris 44px di lebar 375px, bukan 3–4 baris.
+- **Lapisan mengambang tidak lagi bertumpuk:** toast, bilah perbandingan, dan bilah offline memakai satu variabel jarak bawah `--dock`. Saat bilah perbandingan muncul, `web/js/compare.js` mengukur tingginya dan menulis `--dock`, sehingga toast dan bilah offline naik ke atasnya (sebelumnya toast tertutup bilah).
+- **Menu ⋯ di atas semua lapisan:** menu `details.more` yang terbuka memakai `z-index:950`, jadi tidak tertutup bilah perbandingan (z-index 900) saat dibuka di dekat bawah layar.
+- **Status dan fokus:** aksi notifikasi tampil pada perangkat sentuh dan fokus keyboard (`@media(hover:none),(pointer:coarse)`), bukan hanya saat hover. Tab Jadwal/Rute memakai pola *roving tabindex* (satu Tab stop, panah kiri/kanan, Home/End) lewat `tabKeys` di `web/js/a11y.js`.
+- **Token dan deduplikasi:** merah "suka" kini token `--like`/`--like-line` (tema gelap ikut menyesuaikan), `.toast.link` hanya didefinisikan sekali, dan `.dl-row .row` tidak lagi dipaksa `nowrap` sehingga baris daftar tidak meluber di ponsel.
+- **Label kontrol:** tombol ikon di baris aksi ponsel berbentuk kotak 44×44 dan menu ⋯ diberi label "Aksi lainnya"; `--cmp-n` yang tidak terpakai di `web/js/views/compare.js` dihapus.
+- **Footer ringkas (navy di kedua tema):** `.foot` di `web/css/style.css` kini blok penutup navy gelap di tema terang maupun gelap, dengan tiga kolom: identitas (logo, slogan, peringatan nonresmi bergaris aksen kuning tipis), **Navigasi**, dan **Informasi**. Baris bawah dipisah garis rambut tipis: hak cipta dan status data sebaris, catatan sumber data di baris tenang di bawahnya. Tinggi turun ke **±229px di desktop 1440px** (sebelumnya ±221–271px dan sempat ±338px pada versi awal) dan ±235px di 1024px; padding vertikal dipangkas (`1.35rem/.85rem`), huruf 0.84rem/0.82rem dengan judul kelompok 0.68rem, tanpa kartu atau bingkai per kelompok. Di ≤1024px identitas memakai satu baris penuh dan dua kelompok tautan berbagi baris berikutnya dengan tautan sejajar; di ≤560px satu kolom, tautan `min-height` 36px agar nyaman disentuh, dan hak cipta + status tetap sebaris. Warna lokal (`--foot-ink`, `--foot-text`, `--foot-muted`, `--foot-faint`, `--foot-accent`, `--foot-warn`) menjaga footer tetap navy meski tema terang memakai permukaan putih. Kontras teks footer 6.5:1–15.2:1 (AA/AAA).
+- **Halaman Pesan (inbox) dirombak:** `web/js/views/messages.js` + blok `.dm-*` di `web/css/style.css`. Kepala halaman memakai `.dm-inbox-h` (judul, deskripsi, lalu tombol **Pesan baru** berbentuk pil biru dengan ikon `plus`); isi dipecah menjadi bilah cari (`.dm-search-box`/`.dm-search`, filter lokal pada nama, @username, dan cuplikan pesan, tanpa permintaan tambahan), label bagian **Terbaru** dengan jumlah percakapan (`.dm-total`, "2 percakapan" atau "1 dari 2 percakapan" saat difilter), daftar kartu `.dm-thread`, dan empty state bergambar ikon obrolan (`.dm-empty`). Setiap kartu: avatar lingkaran dengan cincin permukaan (`.dm-av`), nama tebal `--font-head`, cuplikan satu baris, waktu relatif di kanan bawah, dan lencana unread. Percakapan belum dibaca memakai rel aksen tipis 3px di kiri + gradasi biru lembut (`::before`), bukan blok biru penuh. Hover: border biru, permukaan naik satu tingkat, elevasi `--shadow-hover`, geser 1px; ada `:focus-visible`; transisi 0.16s dan ikut mati saat `prefers-reduced-motion`. `.dm-wrap` dipersempit ke 860px agar baris tidak melebar penuh di desktop. Di ≤767px judul + deskripsi, tombol **Pesan baru** selebar layar (46px), pencarian selebar penuh, dan kartu tetap tiga bagian tanpa luapan horizontal. Data, endpoint `/api/messages/*`, polling 20 detik, pager, dan kotak percakapan (`#/pesan/:username`) tidak berubah.
+- **Cache PWA:** `sw.js` naik ke `gapeka-v34` karena lembar gaya dan modul berubah.
+- **Hero beranda:** `.hero-in` memakai `1.1fr 1fr` dengan jarak `clamp()` sehingga foto tidak lagi menyisakan ruang kosong di kanan; `.hero-photo`/`<img>` memakai `width/height:100%`, `object-fit:cover`, `object-position:center`, dan `aspect-ratio:16/10` di desktop/tablet serta `16/9` di ponsel (foto tidak lagi terlalu kotak/tinggi).
+- **Form pencarian rute di sidebar Jadwal:** di panel filter yang sempit `.rs-grid` kini satu kolom (input "Dari/Ke stasiun" selebar penuh, placeholder terbaca utuh), tombol tukar arah berada di antaranya dengan ikon `⇅` (rotasi 90°) dan label "Tukar arah" tampil; `.rs-window` di sidebar ditumpuk agar label "Berangkat dari jam"/"Sampai jam" sejajar dengan inputnya (halaman Rencana tetap dua kolom).
+- **Pengujian:** `npm test` tetap hijau (termasuk `A11Y OK`, `CROSSINGS OK 1211`); tata letak diperiksa manual di browser pada 375, 768, dan 1440px (tanpa luapan horizontal di semua halaman utama, baris aksi satu baris, menu ⋯ dalam layar, toast di atas bilah perbandingan).
+
 ## Akun, sesi, dan favorit (tahap 4)
 - Data akun ada di **server/data/app.db** (terpisah dari gapeka.db), jadi `npm run import` tidak menghapus pengguna/favorit.
 - Sandi di-hash dengan scrypt (salt acak per pengguna). Sesi memakai cookie `sid` HttpOnly + SameSite=Lax (Secure saat `NODE_ENV=production`);
@@ -237,11 +286,15 @@ Rencana perjalanan bisa disiapkan agar tetap terbuka tanpa koneksi, memakai cach
 - `smtp`: klien SMTP bawaan tanpa dependensi (`src/smtp.js`) — EHLO, STARTTLS otomatis, AUTH PLAIN/LOGIN, MAIL/RCPT/DATA.
   Variabel: `SMTP_HOST` (default `127.0.0.1`), `SMTP_PORT` (default `587`; `465` dengan `SMTP_SECURE=true`), `SMTP_USER`, `SMTP_PASS`,
   `SMTP_MAIL_FROM`, `SMTP_MAIL_FROM_NAME`, `SMTP_TIMEOUT_MS`, `SMTP_INSECURE=1` (lewati verifikasi sertifikat — hanya untuk uji lokal).
-  Tautan memakai `APP_URL` (fallback `PUBLIC_URL`, lalu `http://localhost:3000`), mis. `APP_URL=https://gapeka.example`.
+  **Peringatan:** `SMTP_MAIL_FROM` harus sama dengan `SMTP_USER` (atau alias terverifikasi) — Gmail menolak alamat From yang berbeda (error SMTP 550).
+- **Tautan di email** (`verifikasi`, `reset password`): dibangun dari `APP_URL` (fallback `PUBLIC_URL`, lalu `http://localhost:3000`).
+  Contoh: `APP_URL=https://gapeka.example`. Penerima email harus bisa membuka tautan ini — `localhost` hanya untuk pengembang lokal.
 - Email berbentuk multipart (teks + HTML), subjek UTF-8 dikodekan encoded-word, header disanitasi (anti-injeksi CRLF), dan baris bertitik di-stuffing.
 - **Konfigurasi lewat `server/.env`** (dimuat otomatis oleh `src/env.js` saat `npm start`; contoh lengkap di `server/.env.example`).
   Variabel environment asli selalu menang atas isi `.env`. File `.env` diabaikan Git. Untuk Gmail pakai *App Password* 16 karakter.
 - Kegagalan kirim saat **pendaftaran** tidak menggagalkan akun (hanya dicatat); kegagalan saat **kirim ulang** dijawab `502` agar terlihat.
+- **Server harus di-restart** setelah mengubah `.env` — `src/env.js` membaca file hanya saat startup.
+- **Tes broadcast email:** `node test/email-broadcast.js` mengirim email tes (greeting) ke semua pengguna ber-email lewat SMTP (butuh `server/.env` valid dengan `MAIL_TRANSPORT=smtp`). Opsi: `--dry-run` (hanya daftar penerima), `--verify` (template verifikasi), `--reset` (template reset password).
 
 **Verifikasi email (lunak):**
 - `users.email_verified_at` + tabel `email_verifications` (hash token, email saat dikirim, kedaluwarsa 24 jam, sekali pakai).

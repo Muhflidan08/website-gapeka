@@ -6,7 +6,7 @@
 //   - Public read-only API      -> network first, cached copy as the offline fallback
 //   - Everything else           -> untouched, so auth, uploads and mutations keep their normal
 //                                  behaviour and nothing private ever lands in a shared cache.
-const CACHE_VERSION = 'gapeka-v26';
+const CACHE_VERSION = 'gapeka-v34';
 const SHELL_CACHE = CACHE_VERSION + '-shell';
 const DATA_CACHE = CACHE_VERSION + '-data';
 const MEDIA_CACHE = CACHE_VERSION + '-media';
@@ -21,7 +21,7 @@ const SHELL = [
 
 // Read-only endpoints whose responses are public and safe to cache. Anything else under /api
 // (auth, users, posts, notifications, favorites, admin, …) is left to the browser.
-const PUBLIC_API = ['/api/trains', '/api/stations', '/api/stats', '/api/categories', '/api/classes', '/api/areas', '/api/autocomplete', '/api/resolve', '/api/journeys', '/api/versions', '/api/operators'];
+const PUBLIC_API = ['/api/trains', '/api/stations', '/api/stats', '/api/categories', '/api/classes', '/api/areas', '/api/autocomplete', '/api/resolve', '/api/journeys', '/api/versions', '/api/operators', '/api/crossings'];
 const isPublicApi = (path) => PUBLIC_API.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?'));
 
 self.addEventListener('install', (event) => {

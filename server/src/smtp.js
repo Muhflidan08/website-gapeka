@@ -7,6 +7,10 @@
 //                       implicit TLS (port 465), SMTP_USER/SMTP_PASS for AUTH, SMTP_MAIL_FROM.
 // STARTTLS is used automatically on non-secure connections when the server advertises it.
 // Every value can be overridden per call, which the tests use to point at a fake SMTP server.
+//
+// IMPORTANT: SMTP_MAIL_FROM must be the same as SMTP_USER (or a verified alias). Mail servers
+// (especially Gmail) reject messages where From differs from the authenticated account.
+// Error: "550 ... must be same as sender" → check .env SMTP_MAIL_FROM vs SMTP_USER.
 const net = require('net');
 const tls = require('tls');
 const crypto = require('crypto');
@@ -69,11 +73,11 @@ function deliver(cfg, msg) {
   return new Promise((resolve, reject) => {
     let socket = null, buffer = '', done = false;
     const pending = [];
+    const timer = setTimeout(() => finish(new Error('SMTP timeout')), cfg.timeoutMs);
     const finish = (err, result) => {
       if (done) return; done = true; clearTimeout(timer); try { socket && socket.end(); } catch { /* already closed */ }
       err ? reject(err) : resolve(result);
     };
-    const timer = setTimeout(() => finish(new Error('SMTP timeout')), cfg.timeoutMs);
     const attach = (s) => {
       socket = s;
       socket.setTimeout(cfg.timeoutMs, () => finish(new Error('SMTP timeout')));

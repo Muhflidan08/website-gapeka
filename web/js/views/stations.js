@@ -2,6 +2,7 @@ import { api, cached } from '../api.js';
 import { favButton } from '../session.js';
 import { h, clear, debounce, setTitle, skeleton, empty, errorBox, pager, stationHref, readQuery, writeQuery } from '../ui.js';
 import { getVersion } from '../version.js';
+import { announceResults } from '../a11y.js';
 
 // Public dataset download. Values are plain entity/format enums, so nothing user-typed reaches the URL.
 function datasetLink(entity, format) {
@@ -19,7 +20,9 @@ export default async function stations(main, _p, alive) {
   let meta = null;
   try { meta = await cached('/stations/dataset/meta'); } catch { /* the panel simply hides counts */ }
   if (!alive()) return;
-  const results = h('div', { 'aria-live': 'polite' });
+  // Same reasoning as the schedule list: the results region refreshes with aria-busy, and the count
+  // is spoken by the separate status line so rows are not re-read on every filter change.
+  const results = h('div', { 'aria-busy': 'false', role: 'region', 'aria-label': 'Daftar stasiun' });
   const sync = () => writeQuery('/stasiun', Object.fromEntries(KEYS.map((k) => [k, k === 'page' && st.page === 1 ? '' : st[k]])));
   const mk = (key, first, opts) => h('select', { onchange: (e) => { st[key] = e.target.value; st.page = 1; load(); } }, h('option', { value: '' }, first), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === v }, l)));
   const reset = () => { KEYS.forEach((k) => { st[k] = ''; }); st.page = 1; location.hash = '#/stasiun'; };
@@ -51,11 +54,11 @@ export default async function stations(main, _p, alive) {
     h('div', { class: 'layout' }, panel, results)));
   let seq = 0;
   async function load() {
-    const my = ++seq; sync(); clear(results).append(skeleton());
+    const my = ++seq; sync(); results.setAttribute('aria-busy', 'true'); clear(results).append(skeleton());
     try {
       const r = await api('/stations', { ...Object.fromEntries(KEYS.map((k) => [k, st[k]])), limit: 40 });
-      if (my !== seq || !alive()) return; clear(results);
-      if (!r.items.length) { results.append(empty('Tidak ada stasiun yang cocok.')); return; }
+      if (my !== seq || !alive()) return; clear(results); results.setAttribute('aria-busy', 'false');
+      if (!r.items.length) { results.append(empty('Tidak ada stasiun yang cocok.')); announceResults('Tidak ada stasiun yang cocok.'); return; }
       results.append(h('div', { class: 'tw' }, h('table', {},
         h('thead', {}, h('tr', {}, ['Kode', 'Stasiun', 'DAOP/DIVRE', 'Kabupaten/Kota', 'Favorit'].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, r.items.map((s) => h('tr', {},
@@ -65,7 +68,8 @@ export default async function stations(main, _p, alive) {
           h('td', { class: 'small' }, [s.kab_kota, s.provinsi].filter(Boolean).join(', ') || h('span', { class: 'muted' }, '–')),
           h('td', {}, favButton('station', s.code, { inline: true, name: s.name }))))))));
       results.append(pager(r, (p) => { st.page = p; load(); window.scrollTo(0, 0); }));
-    } catch (e) { if (my === seq) clear(results).append(errorBox(e, load)); }
+      announceResults(r.total.toLocaleString('id-ID') + ' stasiun ditemukan' + (r.pages > 1 ? ', halaman ' + r.page + ' dari ' + r.pages : ''));
+    } catch (e) { if (my === seq) { results.setAttribute('aria-busy', 'false'); clear(results).append(errorBox(e, load)); } }
   }
   load();
 }

@@ -14,6 +14,8 @@
   d.dataset.theme = dark ? 'dark' : 'light';
   d.dataset.themePref = t === 'dark' || t === 'light' || t === 'system' ? t : 'light';
   d.dataset.text = p.text === 'large' ? 'large' : 'normal';
+  // "reduce" pins reduced motion. When left on "system", the stylesheet's own
+  // @media(prefers-reduced-motion:reduce) block follows the OS setting, so nothing extra is needed.
   d.dataset.motion = p.motion === 'reduce' ? 'reduce' : 'system';
   d.dataset.density = p.density === 'compact' ? 'compact' : 'comfortable';
   // Keep the address-bar colour in step even when the theme is forced against the OS setting.

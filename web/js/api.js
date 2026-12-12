@@ -1,5 +1,5 @@
 import { getVersion } from './version.js';
-const VERSIONED_PREFIXES = ['/stats', '/categories', '/classes', '/areas', '/autocomplete', '/resolve', '/trains', '/stations', '/journeys', '/versions', '/operators'];
+const VERSIONED_PREFIXES = ['/stats', '/categories', '/classes', '/areas', '/autocomplete', '/resolve', '/trains', '/stations', '/journeys', '/versions', '/operators', '/crossings'];
 function shouldVersion(path) { return VERSIONED_PREFIXES.some((p) => path === p || path.startsWith(p + '/') || path.startsWith(p + '?')); }
 // Build the exact URL the API wrapper will request. Exported so offline precache can store the same
 // key (version + query included) the reader will later look up while offline.

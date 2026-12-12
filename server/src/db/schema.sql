@@ -75,3 +75,29 @@ CREATE TABLE IF NOT EXISTS coord_candidates (
   src_code TEXT, src_name TEXT, src_ref TEXT, lat REAL, lon REAL, method TEXT NOT NULL, flags TEXT, issue TEXT, chosen INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_cc_station ON coord_candidates(station_code, run_id DESC);
+
+-- Crossings (persilangan/penyusulan) from the journey-book annotation dataset. Kept as its own
+-- standalone table: the dataset is authoritative and does NOT depend on the app's scheduled stops,
+-- so importing it never touches stations/trains/stops. One row per event, both trains flattened.
+-- Times keep the source's HH:MM:SS (some are :30); `gap_minutes` is the dataset's own wall-clock gap
+-- and is stored as-is (never recomputed from `day`).
+CREATE TABLE IF NOT EXISTS crossing_events (
+  id TEXT PRIMARY KEY,
+  jenis TEXT NOT NULL CHECK (jenis IN ('persilangan','penyusulan')),
+  station_code TEXT NOT NULL, station_name TEXT,
+  a_no TEXT NOT NULL, a_name TEXT, a_relasi TEXT, a_role TEXT, a_status TEXT,
+  a_arr TEXT, a_dep TEXT, a_ref TEXT, a_day INTEGER, a_seq INTEGER, a_page INTEGER, a_qual TEXT,
+  a_found INTEGER,
+  b_no TEXT NOT NULL, b_name TEXT, b_relasi TEXT, b_role TEXT, b_status TEXT,
+  b_arr TEXT, b_dep TEXT, b_ref TEXT, b_day INTEGER, b_seq INTEGER, b_page INTEGER, b_qual TEXT,
+  b_found INTEGER,
+  gap_minutes INTEGER, verify TEXT NOT NULL, summary TEXT,
+  sources TEXT,
+  version_id TEXT NOT NULL DEFAULT '2026' REFERENCES gapeka_versions(id),
+  dataset TEXT NOT NULL DEFAULT 'persilangan_ka_gapeka_jawa_2026',
+  imported_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_xing_station ON crossing_events(station_code);
+CREATE INDEX IF NOT EXISTS idx_xing_a ON crossing_events(a_no);
+CREATE INDEX IF NOT EXISTS idx_xing_b ON crossing_events(b_no);
+CREATE INDEX IF NOT EXISTS idx_xing_version ON crossing_events(version_id);

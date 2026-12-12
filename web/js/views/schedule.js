@@ -3,7 +3,9 @@ import { favButton } from '../session.js';
 import { h, clear, debounce, setTitle, skeleton, empty, errorBox, pager, trainHref, time, trainChips, readQuery, writeQuery, CAT } from '../ui.js';
 import { downloadCsv, printSchedule, slug, stamp } from '../export.js';
 import { shareButton } from '../share.js';
-import { compareButton } from '../compare.js';import { get as getPref, set as setPref } from '../prefs.js';
+import { compareButton } from '../compare.js';
+import { get as getPref, set as setPref } from '../prefs.js';
+import { announceResults } from '../a11y.js';
 const KEYS = ['q', 'category', 'class', 'area', 'operator', 'origin', 'dest', 'dep_after', 'dep_before', 'station', 'mode', 'facultative', 'sort', 'order', 'page'];
 // Quick departure windows. Values are [dep_after, dep_before]; "Malam" wraps past midnight (20:00 → 03:59).
 // The bounds are inclusive and use HH:MM only, so each window ends one minute before the next begins.
@@ -29,7 +31,10 @@ export default async function schedule(main, _p, alive) {
   let view = getPref('view');
   const [cats, classes, areas, operators] = await Promise.all([cached('/categories'), cached('/classes'), cached('/areas'), cached('/operators').catch(() => [])]);
   if (!alive()) return;
-  const results = h('div', { 'aria-live': 'polite' });
+  // The list is replaced wholesale on every load. Keeping aria-live on the container would make a
+  // screen reader read every row on each keystroke; instead the count is announced by a dedicated
+  // status line (announceResults), and aria-busy tells assistive tech the region is refreshing.
+  const results = h('div', { 'aria-busy': 'false', role: 'region', 'aria-label': 'Hasil jadwal' });
   const sync = () => writeQuery('/jadwal', Object.fromEntries(KEYS.map((k) => [k, k === 'page' && st.page === 1 ? '' : st[k]])));
   const field = (label, ctl) => h('label', { class: 'f' }, label, ctl);
   const sel = (key, opts, first) => { const s = h('select', { onchange: (e) => { st[key] = e.target.value; if (key === 'category') { st['class'] = ''; fillClasses(); } st.page = 1; load(); } }, h('option', { value: '' }, first), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === v }, l))); return s; };
@@ -163,11 +168,18 @@ export default async function schedule(main, _p, alive) {
     h('div', { class: 'layout' }, panel, h('div', {}, h('div', { class: 'row between', style: 'margin-bottom:1rem' }, h('div', { class: 'row grow' }, exportBtn, printBtn, shareButton({ title: 'Jadwal KA GAPEKA 2026', text: 'Jadwal kereta api dari GAPEKA 2026' })), seg), results))));
   let last = null, seq = 0;
   async function load() {
-    const my = ++seq; sync(); syncWindowSeg(); clear(results).append(skeleton());
+    const my = ++seq; sync(); syncWindowSeg();
+    results.setAttribute('aria-busy', 'true');
+    clear(results).append(skeleton());
     try {
       const r = await api('/trains', { ...Object.fromEntries(KEYS.map((k) => [k, st[k]])), limit: st.limit });
-      if (my !== seq || !alive()) return; last = r; draw(r);
-    } catch (e) { if (my === seq) { clear(results).append(errorBox(e, load)); } }
+      if (my !== seq || !alive()) return; last = r; results.setAttribute('aria-busy', 'false'); draw(r);
+      // Announced separately from the visual list so the count follows a filter change or a page
+      // step without a screen reader needing to re-hunt for the heading.
+      announceResults(r.items.length
+        ? r.total.toLocaleString('id-ID') + ' perjalanan ditemukan' + (r.pages > 1 ? ', halaman ' + r.page + ' dari ' + r.pages : '')
+        : 'Tidak ada perjalanan yang cocok dengan filter.');
+    } catch (e) { if (my === seq) { results.setAttribute('aria-busy', 'false'); clear(results).append(errorBox(e, load)); } }
   }
   // Times shown per row: the segment's own boarding/alighting times when a route was searched,
   // otherwise the whole-journey times.
@@ -215,6 +227,7 @@ export default async function schedule(main, _p, alive) {
         : null;
       results.append(empty(why, h('div', { class: 'row', style: 'justify-content:center;margin-top:.6rem' },
         h('button', { class: 'btn ghost sm', onclick: reset }, 'Reset filter'), tryTransfer)));
+      announceResults('Tidak ada perjalanan yang cocok dengan filter.');
       return;
     }
     results.append(h('p', { class: 'muted small' }, h('b', {}, r.total.toLocaleString('id-ID')), ' perjalanan ditemukan'));

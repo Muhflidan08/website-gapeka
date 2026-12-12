@@ -2,11 +2,15 @@ import { api } from '../api.js';
 import { favButton } from '../session.js';
 import { h, clear, put, setTitle, skeleton, errorBox, crumbs, time, timeText, dwell, stationHref, REGION, CAT } from '../ui.js';
 import { downloadCsv, printPage, slug, stamp } from '../export.js';
+import { pngButton, trainCardData } from '../png.js';
 import { shareButton } from '../share.js';
 import { fieldReportCard } from '../fieldreport.js';
 import { trainDiscussionCard } from '../discussion.js';
+import { crossingCard } from '../crossings.js';
 import { addRecent } from '../recent.js';
 import { compareButton } from '../compare.js';
+import { headerActions } from '../actions.js';
+import { tabKeys } from '../a11y.js';
 
 export default async function train(main, id, alive) {
   const box = h('div', { class: 'wrap min-h' }); main.append(box); box.append(skeleton(4));
@@ -39,8 +43,9 @@ export default async function train(main, id, alive) {
     h('a', { href: stationHref(s.code) }, s.name || s.code), h('span', { class: 'muted small' }, s.label))));
   const panes = { tabel: table, rute: route };
   const pane = h('div', {}); const tabs = h('div', { class: 'tabs no-print', role: 'tablist' });
-  const show = (k) => { clear(pane).append(panes[k]); tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === k))); };
-  [['tabel', 'Tabel jadwal'], ['rute', 'Visualisasi rute']].forEach(([k, l]) => tabs.append(h('button', { role: 'tab', 'data-k': k, onclick: () => show(k) }, l)));
+  const show = (k) => { clear(pane).append(panes[k]); tabs.querySelectorAll('button').forEach((b) => { const on = b.dataset.k === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }); };
+  [['tabel', 'Tabel jadwal'], ['rute', 'Visualisasi rute']].forEach(([k, l]) => tabs.append(h('button', { type: 'button', role: 'tab', 'data-k': k, tabindex: '-1', onclick: () => show(k) }, l)));
+  tabKeys(tabs, show);
   const csvCols = [
     { key: 'no_ka', label: 'no_ka' }, { key: 'nama_ka', label: 'nama_ka' }, { key: 'relasi', label: 'relasi' },
     { key: 'seq', label: 'seq' }, { key: 'kode_stasiun', label: 'kode_stasiun' }, { key: 'nama_stasiun', label: 'nama_stasiun' },
@@ -60,13 +65,16 @@ export default async function train(main, id, alive) {
         h('div', { class: 'chips', style: 'margin-bottom:.4rem' }, h('span', { class: 'badge cat' }, CAT[t.category] || t.category), t.class ? h('span', { class: 'badge' }, t.class) : null, t.facultative ? h('span', { class: 'badge fak' }, 'Fakultatif') : null),
         h('h1', { style: 'margin:0;font-size:1.7rem' }, t.name, ' ', h('span', { class: 'muted', style: 'font-size:1.1rem' }, '(' + t.no + ')')),
         h('p', { class: 'muted small', style: 'margin:.35rem 0 0' }, t.origin_name + ' → ' + t.dest_name)),
-      h('div', { class: 'row no-print' },
-        h('button', { class: 'btn ghost sm', type: 'button', onclick: () => downloadCsv('ka-' + slug(t.no + '-' + t.name) + '-' + stamp() + '.csv', csvCols, csvRows()) }, '⬇ Ekspor CSV'),
-        h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'),
+      headerActions([
         shareButton({ title: 'KA ' + t.no + ' ' + t.name, text: 'Jadwal KA ' + t.no + ' ' + t.name + ' (' + (t.relasi || '') + ')' }),
         compareButton({ id: t.id, no: t.no, name: t.name, relasi: t.relasi || '' }),
         favButton('train', t.id, { inline: true, name: t.name }),
-        h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/jadwal') }, '← Kembali'))),
+      ], [
+        h('button', { class: 'btn ghost sm', type: 'button', onclick: () => downloadCsv('ka-' + slug(t.no + '-' + t.name) + '-' + stamp() + '.csv', csvCols, csvRows()) }, '⬇ Ekspor CSV'),
+        h('button', { class: 'btn ghost sm', type: 'button', onclick: printPage }, '🖨 Cetak'),
+        pngButton(() => trainCardData(t), 'ka-' + slug(t.no + '-' + t.name) + '-' + stamp() + '.png'),
+        h('button', { class: 'btn ghost sm', type: 'button', onclick: () => history.length > 1 ? history.back() : (location.hash = '#/jadwal') }, '← Kembali'),
+      ])),
     h('div', { class: 'row', style: 'gap:1.6rem;margin-top:1.1rem;padding-top:1.1rem;border-top:1px solid var(--border)' },
       h('div', {}, h('div', { class: 'small muted' }, 'Berangkat'), h('div', { class: 'stat-mini' }, t.dep || '–')),
       h('div', {}, h('div', { class: 'small muted' }, 'Tiba'), h('div', { class: 'stat-mini' }, t.arr || '–')),
@@ -90,5 +98,9 @@ export default async function train(main, id, alive) {
   // Per-train discussion sits after the field reports. It works for every train, including dinas,
   // since people may still want to ask about it even though its timetable is partial.
   trainDiscussionCard({ id: t.id, label: 'KA ' + t.no + ' ' + t.name })
+    .then((c) => { if (alive() && box.isConnected) c && box.append(c); });
+  // Journey-book crossings/penyusulan for this train, below the discussion. Informational only: they
+  // come from the standalone dataset and never alter the scheduled stops above.
+  crossingCard({ mode: 'train', id: t.id, no: t.no })
     .then((c) => { if (alive() && box.isConnected) c && box.append(c); });
 }
